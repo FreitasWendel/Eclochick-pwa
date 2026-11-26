@@ -1,26 +1,79 @@
 // src/services/CicloService.js
-import { ref, set, update, get, remove } from 'firebase/database';
-import { db } from './firebase'; // Seu arquivo de conexão
+import { ref, set, update, get, remove, onValue } from 'firebase/database';
+import { db } from './firebase';
 import { FasesCiclo, CicloAtivo } from '../models/CicloModel';
 import { NotificationService } from './NotificationService';
+import { getEspecieConfig, calcularDiaAtual, getSetpointsDaFase, getFasePorDia } from '../utils/config';
+
+// Normaliza ciclos antigos para o novo formato, mantendo compatibilidade.
+function normalizarCiclo(ciclo) {
+  if (!ciclo) return null;
+  const especie = ciclo.especie || 'galinha';
+  const especieConfig = getEspecieConfig(especie);
+  const faseAtual = ciclo.faseAtual || ciclo.fase || FasesCiclo.INCUBACAO;
+  const setpointsPadrao = getSetpointsDaFase(especieConfig, faseAtual);
+
+  return {
+    ...ciclo,
+    especie,
+    fase: faseAtual,
+    faseAtual,
+    modoAutomatico: ciclo.modoAutomatico !== false,
+    viragemAtiva: typeof ciclo.viragemAtiva === 'boolean' ? ciclo.viragemAtiva : setpointsPadrao.viragemAtiva,
+    pesoInicialBandeja: ciclo.pesoInicialBandeja ?? null,
+    pesoTransferenciaBandeja: ciclo.pesoTransferenciaBandeja ?? null,
+    setpointsAtuais: ciclo.setpointsAtuais || {
+      temperaturaAlvo: setpointsPadrao.temperaturaAlvo,
+      umidadeAlvo: setpointsPadrao.umidadeAlvo,
+      viragemAtiva: setpointsPadrao.viragemAtiva,
+    },
+    notificacoes: ciclo.notificacoes || {},
+  };
+}
+
+function buildConfigHardware(especieConfig, fase) {
+  const faseConfig = fase === FasesCiclo.ECLOSAO ? especieConfig.eclosao : especieConfig.incubacao;
+  return {
+    // Campos legados / hardware
+    temp_min: faseConfig.tempMin,
+    temp_max: faseConfig.tempMax,
+    umid_min: faseConfig.umidMin,
+    umid_max: faseConfig.umidMax,
+    viragem_automatica: faseConfig.viragemAtiva,
+    // Campos de automação
+    temp_alvo: faseConfig.tempIdeal,
+    umid_alvo: faseConfig.umidIdeal,
+    viragemAtiva: faseConfig.viragemAtiva,
+    fase_atual: fase,
+    especie: undefined, // não sobrescrever indevidamente; removido abaixo
+  };
+}
+
+function limparUndefined(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
 
 export const CicloService = {
-  
   // 1. INICIAR CICLO
-  iniciarCiclo: async (quantidadeOvos) => {
-    const novoCiclo = new CicloAtivo(quantidadeOvos);
-    
-    // Salva o ciclo ativo no Firebase
-    await set(ref(db, 'ciclos/ativo'), novoCiclo);
+  iniciarCiclo: async (quantidadeOvosOuOpcoes, especieArg = 'galinha', pesoInicialBandejaArg = null) => {
+    const opcoes = typeof quantidadeOvosOuOpcoes === 'object' && quantidadeOvosOuOpcoes !== null
+      ? quantidadeOvosOuOpcoes
+      : { quantidadeOvos: quantidadeOvosOuOpcoes, especie: especieArg, pesoInicialBandeja: pesoInicialBandejaArg };
 
-    // Configura o hardware para a Fase de Incubação (Dias 1-17)
-    await update(ref(db, 'config'), {
-      temp_min: 37.0,
-      temp_max: 37.5,
-      umid_min: 50,
-      umid_max: 55,
-      viragem_automatica: true
+    const novoCiclo = new CicloAtivo({
+      quantidadeOvos: opcoes.quantidadeOvos,
+      especie: opcoes.especie || 'galinha',
+      dataInicio: opcoes.dataInicio ? new Date(opcoes.dataInicio) : new Date(),
+      pesoInicialBandeja: opcoes.pesoInicialBandeja ?? null,
+      modoAutomatico: opcoes.modoAutomatico !== false,
     });
+
+    const especieConfig = getEspecieConfig(novoCiclo.especie);
+    const configHardware = limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.INCUBACAO));
+    const payloadCiclo = JSON.parse(JSON.stringify(novoCiclo));
+
+    await set(ref(db, 'ciclos/ativo'), payloadCiclo);
+    await update(ref(db, 'config'), configHardware);
 
     return novoCiclo;
   },
@@ -30,67 +83,220 @@ export const CicloService = {
     const snapshot = await get(ref(db, 'ciclos/ativo'));
     if (!snapshot.exists()) return null;
 
-    const ciclo = snapshot.val();
-    const dataInicio = new Date(ciclo.data_inicio);
-    const hoje = new Date();
-    
-    // Cálculo de dias decorridos (Considerando o dia de início como Dia 1)
-    const diffTime = Math.abs(hoje - dataInicio);
-    const diasDecorridos = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
-
-    // Regra: Notificações de Temperatura/Umidade (Ler sensores)
+    const ciclo = normalizarCiclo(snapshot.val());
     const sensoresSnap = await get(ref(db, 'sensores'));
-    if (sensoresSnap.exists()) {
-      const { temperatura, umidade } = sensoresSnap.val();
-      
-      if (temperatura < 37.0 || temperatura > 37.5) {
-        NotificationService.enviar("Alerta de Temperatura!", `Temp atual: ${temperatura}°C. Fora do ideal (37.0 - 37.5).`);
-      }
-      if (umidade < 50 || umidade > 55) {
-        NotificationService.enviar("Alerta de Umidade!", `Umidade atual: ${umidade}%. Fora do ideal (50 - 55%).`);
-      }
-    }
+    const sensores = sensoresSnap.exists() ? sensoresSnap.val() : null;
 
-    // Regra: Transição para o 18º dia
-    if (diasDecorridos >= 18 && ciclo.fase === FasesCiclo.INCUBACAO) {
-      await CicloService.mudarParaFaseEclosao(ciclo);
-    }
-
-    // Regra: Chegou no último dia (21º)
-    if (diasDecorridos === 21) {
-      NotificationService.enviar("Último dia!", "Hoje é o 21º dia. Verifique a eclosão e finalize o ciclo no app.");
-    }
-
-    return { ...ciclo, diasDecorridos };
+    const cicloAtualizado = await CicloService.avaliarEAtualizarEstadoCiclo(ciclo, { sensores, persistir: true });
+    return cicloAtualizado;
   },
 
-  // 3. MUDANÇA AUTOMÁTICA PARA FASE DE ECLOSÃO
-  mudarParaFaseEclosao: async (ciclo) => {
-    // Atualiza o ciclo
-    await update(ref(db, 'ciclos/ativo'), { fase: FasesCiclo.ECLOSAO });
+  // Observa o ciclo ativo em tempo real (retorna unsubscribe).
+  ouvirCicloAtivo: (callback) => {
+    return onValue(ref(db, 'ciclos/ativo'), (snapshot) => {
+      callback(snapshot.val());
+    });
+  },
 
-    // Atualiza o Hardware (Umid 60%, Viragem OFF)
-    await update(ref(db, 'config'), {
-      umid_min: 60,
-      umid_max: 65, // Uma margem de segurança
-      viragem_automatica: false
+  // Observa o histórico em tempo real (retorna unsubscribe).
+  ouvirHistorico: (callback) => {
+    return onValue(ref(db, 'historico'), (snapshot) => {
+      const data = snapshot.val();
+      if (!data) {
+        callback([]);
+        return;
+      }
+      const lista = Object.keys(data)
+        .map((id) => ({ id, ...data[id] }))
+        .sort((a, b) => {
+          const da = new Date(a.dataFim || a.data_fim || a.data_inicio || 0).getTime();
+          const dbb = new Date(b.dataFim || b.data_fim || b.data_inicio || 0).getTime();
+          return dbb - da;
+        });
+      callback(lista);
+    });
+  },
+
+  // Sincronização automática do ciclo (fase, viragem, setpoints, notificações).
+  avaliarEAtualizarEstadoCiclo: async (cicloEntrada, { agora = new Date(), sensores = null, persistir = true } = {}) => {
+    const ciclo = normalizarCiclo(cicloEntrada);
+    if (!ciclo) return null;
+
+    const especieConfig = getEspecieConfig(ciclo.especie);
+    const diaAtual = calcularDiaAtual(ciclo.data_inicio, agora);
+    const faseEsperada = getFasePorDia(diaAtual, especieConfig);
+    const atualizacoesCiclo = {};
+    const atualizacoesConfig = {};
+    let houveMudanca = false;
+
+    // Alertas de sensores usando setpoints atuais/fase.
+    if (sensores) {
+      const faseRef = ciclo.faseAtual || FasesCiclo.INCUBACAO;
+      const faseCfg = faseRef === FasesCiclo.ECLOSAO ? especieConfig.eclosao : especieConfig.incubacao;
+      const temp = Number(sensores.temperatura);
+      const umid = Number(sensores.umidade);
+      if (Number.isFinite(temp) && (temp < faseCfg.tempMin || temp > faseCfg.tempMax)) {
+        NotificationService.enviar(
+          "Alerta de Temperatura!",
+          `Temp atual: ${temp.toFixed(1)}°C. Fora do ideal (${faseCfg.tempMin.toFixed(1)} - ${faseCfg.tempMax.toFixed(1)}°C).`,
+          { tag: 'alerta-temp' }
+        );
+      }
+      if (Number.isFinite(umid) && (umid < faseCfg.umidMin || umid > faseCfg.umidMax)) {
+        NotificationService.enviar(
+          "Alerta de Umidade!",
+          `Umidade atual: ${umid.toFixed(0)}%. Fora do ideal (${faseCfg.umidMin} - ${faseCfg.umidMax}%).`,
+          { tag: 'alerta-umid' }
+        );
+      }
+    }
+
+    // Transição automática para eclosão ao atingir o dia de transferência.
+    if (ciclo.modoAutomatico !== false && diaAtual >= especieConfig.diaTransferencia && ciclo.faseAtual !== FasesCiclo.ECLOSAO) {
+      const setpointsEclosao = getSetpointsDaFase(especieConfig, FasesCiclo.ECLOSAO);
+      atualizacoesCiclo.faseAtual = FasesCiclo.ECLOSAO;
+      atualizacoesCiclo.fase = FasesCiclo.ECLOSAO;
+      atualizacoesCiclo.viragemAtiva = false;
+      atualizacoesCiclo.setpointsAtuais = {
+        temperaturaAlvo: setpointsEclosao.temperaturaAlvo,
+        umidadeAlvo: setpointsEclosao.umidadeAlvo,
+        viragemAtiva: false,
+      };
+
+      Object.assign(atualizacoesConfig, limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.ECLOSAO)));
+      houveMudanca = true;
+
+      NotificationService.enviar(
+        "Fase de Eclosão iniciada",
+        `Fase de Eclosão iniciada (Dia ${diaAtual})! Viragem de ovos desligada automaticamente. Temperatura ajustada para ${setpointsEclosao.temperaturaAlvo.toFixed(1)}°C e umidade para ${setpointsEclosao.umidadeAlvo}%.`,
+        { tag: 'fase-eclosao' }
+      );
+    }
+
+    // Garante que, em eclosão, a viragem permaneça desligada no modo automático.
+    const faseEfetiva = atualizacoesCiclo.faseAtual || ciclo.faseAtual;
+    if (ciclo.modoAutomatico !== false && faseEfetiva === FasesCiclo.ECLOSAO && ciclo.viragemAtiva !== false) {
+      atualizacoesCiclo.viragemAtiva = false;
+      atualizacoesCiclo.setpointsAtuais = {
+        ...(atualizacoesCiclo.setpointsAtuais || ciclo.setpointsAtuais),
+        viragemAtiva: false,
+      };
+      atualizacoesConfig.viragem_automatica = false;
+      atualizacoesConfig.viragemAtiva = false;
+      houveMudanca = true;
+    }
+
+    // Lembretes de ovoscopia (sem duplicidade).
+    for (const diaOvoscopia of especieConfig.diasOvoscopia || []) {
+      const flag = `ovoscopiaDia${diaOvoscopia}`;
+      if (diaAtual === diaOvoscopia && !ciclo.notificacoes?.[flag]) {
+        NotificationService.enviar(
+          "Lembrete de ovoscopia",
+          `Dia ${diaOvoscopia}: realize a ovoscopia dos ovos (${especieConfig.nome}).`,
+          { tag: `ovoscopia-${diaOvoscopia}` }
+        );
+        atualizacoesCiclo[`notificacoes/${flag}`] = true;
+        houveMudanca = true;
+      }
+    }
+
+    // Alerta diário de resfriamento/borrifação para patos/marrecos.
+    if (especieConfig.requerResfriamentoDiario && diaAtual >= 8 && diaAtual < especieConfig.diaTransferencia) {
+      const flag = `resfriamentoDia${diaAtual}`;
+      if (!ciclo.notificacoes?.[flag]) {
+        NotificationService.enviar(
+          "Resfriamento e borrifação",
+          `Dia ${diaAtual} (${especieConfig.nome}): realize resfriamento por 15-20 min e borrifação com água morna.`,
+          { tag: `resfriamento-${diaAtual}` }
+        );
+        atualizacoesCiclo[`notificacoes/${flag}`] = true;
+        houveMudanca = true;
+      }
+    }
+
+    // Alerta de último dia.
+    if (diaAtual === especieConfig.diasTotais && !ciclo.notificacoes?.ultimoDia) {
+      NotificationService.enviar("Último dia!", `Hoje é o ${especieConfig.diasTotais}º dia. Verifique a eclosão e finalize o ciclo no app.`, { tag: 'ultimo-dia' });
+      atualizacoesCiclo['notificacoes/ultimoDia'] = true;
+      houveMudanca = true;
+    }
+
+    if (persistir && houveMudanca) {
+      if (Object.keys(atualizacoesCiclo).length > 0) {
+        await update(ref(db, 'ciclos/ativo'), atualizacoesCiclo);
+      }
+      if (Object.keys(atualizacoesConfig).length > 0) {
+        await update(ref(db, 'config'), atualizacoesConfig);
+      }
+    }
+
+    const cicloFinal = normalizarCiclo({
+      ...ciclo,
+      ...atualizacoesCiclo,
+      faseAtual: atualizacoesCiclo.faseAtual || ciclo.faseAtual,
+      fase: atualizacoesCiclo.fase || ciclo.fase,
+      viragemAtiva: typeof atualizacoesCiclo.viragemAtiva === 'boolean' ? atualizacoesCiclo.viragemAtiva : ciclo.viragemAtiva,
+      setpointsAtuais: atualizacoesCiclo.setpointsAtuais || ciclo.setpointsAtuais,
+      notificacoes: {
+        ...(ciclo.notificacoes || {}),
+        ...Object.fromEntries(Object.entries(atualizacoesCiclo).filter(([k]) => k.startsWith('notificacoes/')).map(([k, v]) => [k.replace('notificacoes/', ''), v])),
+      },
     });
 
-    NotificationService.enviar("Fase de Eclosão!", "O 18º dia chegou. Umidade ajustada para 60% e viragem desativada.");
+    return {
+      ...cicloFinal,
+      diasDecorridos: diaAtual,
+      diasTotais: especieConfig.diasTotais,
+      diaTransferencia: especieConfig.diaTransferencia,
+      faseEsperada,
+      especieConfig,
+    };
   },
 
-   // 4. FINALIZAR CICLO E CALCULAR EFICIÊNCIA
-  finalizarCiclo: async (ovosEclodidos) => {
+  // 3. MUDANÇA AUTOMÁTICA PARA FASE DE ECLOSÃO (compatibilidade)
+  mudarParaFaseEclosao: async (ciclo) => {
+    const normalizado = normalizarCiclo(ciclo);
+    const especieConfig = getEspecieConfig(normalizado.especie);
+    const setpoints = getSetpointsDaFase(especieConfig, FasesCiclo.ECLOSAO);
+    await update(ref(db, 'ciclos/ativo'), {
+      fase: FasesCiclo.ECLOSAO,
+      faseAtual: FasesCiclo.ECLOSAO,
+      viragemAtiva: false,
+      setpointsAtuais: { temperaturaAlvo: setpoints.temperaturaAlvo, umidadeAlvo: setpoints.umidadeAlvo, viragemAtiva: false },
+    });
+    await update(ref(db, 'config'), limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.ECLOSAO)));
+    NotificationService.enviar(
+      "Fase de Eclosão iniciada",
+      `Viragem de ovos desligada automaticamente. Temperatura ajustada para ${setpoints.temperaturaAlvo.toFixed(1)}°C e umidade para ${setpoints.umidadeAlvo}%.`,
+      { tag: 'fase-eclosao' }
+    );
+  },
+
+  // Registra peso na transferência e calcula perda.
+  registrarPesoTransferencia: async (pesoTransferenciaBandeja) => {
+    const snapshot = await get(ref(db, 'ciclos/ativo'));
+    if (!snapshot.exists()) throw new Error("Nenhum ciclo ativo.");
+    const ciclo = normalizarCiclo(snapshot.val());
+    const peso = Number(pesoTransferenciaBandeja);
+    if (!Number.isFinite(peso) || peso <= 0) throw new Error("Peso de transferência inválido.");
+
+    await update(ref(db, 'ciclos/ativo'), { pesoTransferenciaBandeja: peso });
+    return { ...ciclo, pesoTransferenciaBandeja: peso };
+  },
+
+  // 4. FINALIZAR CICLO E CALCULAR EFICIÊNCIA
+  finalizarCiclo: async (ovosEclodidos, { status = 'Concluído' } = {}) => {
     const snapshot = await get(ref(db, 'ciclos/ativo'));
     if (!snapshot.exists()) throw new Error("Nenhum ciclo ativo.");
 
-    const ciclo = snapshot.val();
+    const ciclo = normalizarCiclo(snapshot.val());
     const dataFim = new Date().toISOString();
+    const especieConfig = getEspecieConfig(ciclo.especie);
+    const diasConcluidos = calcularDiaAtual(ciclo.data_inicio, dataFim);
+    const ovosIniciais = Number(ciclo.quantidade_ovos) || 0;
+    const eclodidos = Number(ovosEclodidos) || 0;
+    const taxaSucesso = ovosIniciais > 0 ? ((eclodidos / ovosIniciais) * 100).toFixed(1) : '0.0';
 
-    // Cálculo da Taxa de Sucesso (Eficiência)
-    const taxaSucesso = ((ovosEclodidos / ciclo.quantidade_ovos) * 100).toFixed(1);
-
-    // Função auxiliar para formatar data como DD/MM/AAAA
     const formatarData = (isoString) => {
       const d = new Date(isoString);
       const dia = String(d.getDate()).padStart(2, '0');
@@ -99,26 +305,47 @@ export const CicloService = {
       return `${dia}/${mes}/${ano}`;
     };
 
-    // Prepara o objeto de histórico completo
     const registroHistorico = {
+      // Campos solicitados
+      especie: especieConfig.nome || ciclo.especie,
+      especieId: ciclo.especie,
+      dataInicio: ciclo.data_inicio,
+      dataFim,
       data_inicio: formatarData(ciclo.data_inicio),
       data_fim: formatarData(dataFim),
-      quantidade_ovos: ciclo.quantidade_ovos,
-      ovos_eclodidos: ovosEclodidos,
-      taxa_sucesso: `${taxaSucesso}%` // Ex: "90.0%"
+      diasTotais: especieConfig.diasTotais,
+      diasConcluidos,
+      ovosIniciais,
+      ovosEclodidos: eclodidos,
+      taxaEclosao: `${taxaSucesso}%`,
+      status,
+      mediaTemperatura: ciclo.mediaTemperatura ?? null,
+      mediaUmidade: ciclo.mediaUmidade ?? null,
+      // Compatibilidade com registros antigos
+      quantidade_ovos: ovosIniciais,
+      ovos_eclodidos: eclodidos,
+      taxa_sucesso: `${taxaSucesso}%`,
+      especieNome: especieConfig.nome,
+      faseFinal: ciclo.faseAtual,
+      pesoInicialBandeja: ciclo.pesoInicialBandeja ?? null,
+      pesoTransferenciaBandeja: ciclo.pesoTransferenciaBandeja ?? null,
     };
 
-    // Salva no Histórico
     await set(ref(db, `historico/${ciclo.id}`), registroHistorico);
-
-    // Remove o ciclo ativo
     await remove(ref(db, 'ciclos/ativo'));
 
-    // Reseta o hardware para o padrão
+    // Reseta o hardware para padrão seguro (galinha/incubação) mantendo compatibilidade.
+    const configPadrao = getEspecieConfig('galinha').incubacao;
     await update(ref(db, 'config'), {
-      umid_min: 50,
-      umid_max: 55,
-      viragem_automatica: true
+      temp_min: configPadrao.tempMin,
+      temp_max: configPadrao.tempMax,
+      umid_min: configPadrao.umidMin,
+      umid_max: configPadrao.umidMax,
+      temp_alvo: configPadrao.tempIdeal,
+      umid_alvo: configPadrao.umidIdeal,
+      viragem_automatica: true,
+      viragemAtiva: true,
+      fase_atual: FasesCiclo.INCUBACAO,
     });
 
     return registroHistorico;

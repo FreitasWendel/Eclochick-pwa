@@ -1,4 +1,4 @@
-// api/simular.js
+﻿// api/simular.js
 
 export default async function handler(req, res) {
   // Configuração de CORS para permitir chamadas de qualquer lugar (útil para testes)
@@ -14,25 +14,25 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
-  const { temperatura, umidade, conectado } = req.body;
+  const { temperatura, umidade, conectado, fastForward, definirDiaCiclo } = req.body || {};
 
-  if (temperatura === undefined || umidade === undefined) {
-    return res.status(400).json({ error: 'Temperatura e umidade são obrigatórias.' });
-  }
-
-  // SUBSTITUA PELA URL DO SEU FIREBASE (Vem antes do .firebaseio.com)
-  const firebaseDbUrl = 'https://testeprototipo-74ae9-default-rtdb.firebaseio.com';
+  const firebaseDbUrl = 'https://projeto-senai-3d6bb-default-rtdb.firebaseio.com';
 
   try {
-    // Atualiza os sensores via REST API do Firebase
-    const responseSensores = await fetch(`${firebaseDbUrl}/sensores.json`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        temperatura: Number(temperatura),
-        umidade: Number(umidade),
-      }),
-    });
+    // Atualiza os sensores via REST API do Firebase (quando enviados)
+    if (temperatura !== undefined || umidade !== undefined) {
+      if (temperatura === undefined || umidade === undefined) {
+        return res.status(400).json({ error: 'Temperatura e umidade são obrigatórias quando enviadas.' });
+      }
+      await fetch(`${firebaseDbUrl}/sensores.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          temperatura: Number(temperatura),
+          umidade: Number(umidade),
+        }),
+      });
+    }
 
     // Atualiza o status
     if (conectado !== undefined) {
@@ -40,6 +40,47 @@ export default async function handler(req, res) {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conectado: Boolean(conectado) }),
+      });
+    }
+
+    // Fast-forward de ciclo para testes: avança dias/horas ajustando data_inicio.
+    if (fastForward || definirDiaCiclo !== undefined) {
+      const cicloResp = await fetch(`${firebaseDbUrl}/ciclos/ativo.json`);
+      const ciclo = await cicloResp.json();
+      if (!ciclo || !ciclo.data_inicio) {
+        return res.status(400).json({ error: 'Nenhum ciclo ativo para simular fast-forward.' });
+      }
+
+      let novaDataInicio = new Date(ciclo.data_inicio);
+
+      if (definirDiaCiclo !== undefined) {
+        const diaAlvo = Number(definirDiaCiclo);
+        if (!Number.isFinite(diaAlvo) || diaAlvo < 1) {
+          return res.status(400).json({ error: 'definirDiaCiclo deve ser um número >= 1.' });
+        }
+        // Define o início para que "agora" caia no dia alvo (Dia 1 = data_inicio).
+        const agora = Date.now();
+        novaDataInicio = new Date(agora - (diaAlvo - 1) * 24 * 60 * 60 * 1000 - 60 * 1000);
+      } else {
+        const dias = Number(fastForward?.dias || 0);
+        const horas = Number(fastForward?.horas || 0);
+        if (!Number.isFinite(dias) || !Number.isFinite(horas)) {
+          return res.status(400).json({ error: 'fastForward.dias/horas inválidos.' });
+        }
+        // Avançar no tempo = mover data_inicio para trás.
+        novaDataInicio = new Date(novaDataInicio.getTime() - (dias * 24 + horas) * 60 * 60 * 1000);
+      }
+
+      await fetch(`${firebaseDbUrl}/ciclos/ativo.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data_inicio: novaDataInicio.toISOString() }),
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Fast-forward aplicado com sucesso.',
+        data_inicio: novaDataInicio.toISOString(),
       });
     }
 

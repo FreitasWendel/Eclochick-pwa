@@ -10,7 +10,7 @@ export default function ModalFinalizarCiclo({ isOpen, onClose, onConfirm, totalO
 
   const handleConfirmar = () => {
     const qtd = Number(ovosEclodidos);
-    
+
     if (!ovosEclodidos || isNaN(qtd) || qtd < 0) {
       setErro('Por favor, insira um número válido.');
       return;
@@ -26,19 +26,19 @@ export default function ModalFinalizarCiclo({ isOpen, onClose, onConfirm, totalO
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative animate-in fade-in zoom-in duration-200">
-        
-        <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+      <div className="bg-eclo-card rounded-3xl p-6 w-full max-w-sm shadow-2xl relative animate-in fade-in zoom-in duration-200 border border-eclo-border">
+
+        <button onClick={onClose} className="absolute top-4 right-4 text-eclo-graphite hover:text-eclo-graphite-dark">
           <X size={24} />
         </button>
 
         <div className="flex flex-col items-center text-center">
-          <div className="bg-green-100 p-3 rounded-full mb-4">
-            <CheckCircle size={32} className="text-eclo-green" />
+          <div className="bg-eclo-primary-soft p-3 rounded-full mb-4">
+            <CheckCircle size={32} className="text-eclo-primary" />
           </div>
-          
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Finalizar Ciclo</h2>
-          <p className="text-gray-500 text-sm mb-6">
+
+          <h2 className="text-xl font-bold text-eclo-graphite-dark mb-2">Finalizar Ciclo</h2>
+          <p className="text-eclo-graphite text-sm mb-6">
             Foram colocados <strong>{totalOvos} ovos</strong> no início. Quantos eclodiram com sucesso?
           </p>
 
@@ -47,16 +47,16 @@ export default function ModalFinalizarCiclo({ isOpen, onClose, onConfirm, totalO
             value={ovosEclodidos}
             onChange={(e) => setOvosEclodidos(e.target.value)}
             placeholder="Ex: 45"
-            className="w-full text-center text-2xl font-bold p-4 border-2 border-gray-200 rounded-xl focus:border-eclo-green focus:outline-none mb-2"
+            className="w-full text-center text-2xl font-bold p-4 border-2 border-eclo-border rounded-xl focus:border-eclo-primary focus:outline-none mb-2 text-eclo-graphite-dark"
             min="0"
             max={totalOvos}
           />
-          
-          {erro && <p className="text-red-500 text-xs mb-4">{erro}</p>}
+
+          {erro && <p className="text-eclo-danger text-xs mb-4">{erro}</p>}
 
           <button
             onClick={handleConfirmar}
-            className="w-full mt-4 bg-eclo-green text-white py-3 rounded-xl font-bold hover:bg-green-800 transition-colors"
+            className="w-full mt-4 bg-eclo-primary text-eclo-graphite-dark py-3 rounded-xl font-bold hover:bg-eclo-primary-hover transition-colors"
           >
             Confirmar e Gerar Relatório
           </button>
