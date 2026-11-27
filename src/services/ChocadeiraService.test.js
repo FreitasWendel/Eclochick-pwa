@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import {
+  caminhoChocadeira,
+  extrairChocadeiraIdDoQr,
+  normalizarChocadeiraId,
+  validarChocadeiraId,
+} from './ChocadeiraService';
+
+describe('ChocadeiraService', () => {
+  it('trims IDs without changing their case', () => {
+    expect(normalizarChocadeiraId('  choc-001  ')).toBe('choc-001');
+  });
+
+  it('extracts the ID from an Eclochick QR URL or accepts a plain ID', () => {
+    expect(extrairChocadeiraIdDoQr('https://eclochick.example/?id=Choc-001')).toBe('Choc-001');
+    expect(extrairChocadeiraIdDoQr('  CHOC-001  ')).toBe('CHOC-001');
+  });
+
+  it('builds Firebase paths beneath the selected chocadeira', () => {
+    expect(caminhoChocadeira('Choc-001', 'sensores')).toBe('CHOCADEIRAS/Choc-001/sensores');
+  });
+
+  it('rejects IDs that could escape their database node', () => {
+    expect(validarChocadeiraId('CHOC/001')).toBe(false);
+    expect(() => caminhoChocadeira('CHOC.001', 'sensores')).toThrow('ID da chocadeira inválido ou não informado.');
+  });
+});

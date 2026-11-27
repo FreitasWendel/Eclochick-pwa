@@ -1,11 +1,12 @@
 // src/components/Layout.jsx
-import { useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Home, Activity, Settings, Volume2, VolumeX, Moon, Sun } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Bell, Home, Activity, Settings, Volume2, VolumeX, Moon, Sun, QrCode } from 'lucide-react';
 import { SoundAlertService } from '../services/SoundAlertService';
 import { NotificationService } from '../services/NotificationService';
 
 const THEME_KEY = 'eclochick_theme';
+const QRCodeChocadeiraModal = lazy(() => import('./QRCodeChocadeiraModal'));
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'light';
@@ -26,10 +27,11 @@ function applyTheme(theme) {
   }
 }
 
-export default function Layout() {
+export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
   const location = useLocation();
   const [somAtivo, setSomAtivo] = useState(!SoundAlertService.isMuted());
   const [theme, setTheme] = useState(getInitialTheme);
+  const [qrCodeAberto, setQrCodeAberto] = useState(false);
 
   useEffect(() => {
     applyTheme(theme);
@@ -59,28 +61,56 @@ export default function Layout() {
 
   return (
     <div className="flex flex-col h-screen bg-eclo-bg text-eclo-graphite-dark">
-      <header className="bg-eclo-primary text-eclo-graphite-dark p-6 pt-10 rounded-b-3xl flex justify-between items-center shadow-md">
-        <h1 className="text-2xl font-bold">{getTitle()}</h1>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={alternarTema}
-            className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
-            aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
-            title={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
-          >
-            {theme === 'dark' ? <Sun size={24} /> : <Moon size={24} />}
-          </button>
-          <button
-            type="button"
-            onClick={alternarSom}
-            className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
-            aria-label={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
-            title={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
-          >
-            {somAtivo ? <Volume2 size={24} /> : <VolumeX size={24} />}
-          </button>
-          {location.pathname === '/' && <Bell size={24} className="text-eclo-graphite-dark" />}
+      <header className="bg-eclo-primary text-eclo-graphite-dark px-5 py-5 pt-8 rounded-b-3xl shadow-md">
+        <div className="flex justify-between items-center gap-3">
+          <h1 className="text-xl sm:text-2xl font-bold">{getTitle()}</h1>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={alternarTema}
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+              title={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+            >
+              {theme === 'dark' ? <Sun size={21} /> : <Moon size={21} />}
+            </button>
+            <button
+              type="button"
+              onClick={alternarSom}
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              aria-label={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
+              title={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
+            >
+              {somAtivo ? <Volume2 size={21} /> : <VolumeX size={21} />}
+            </button>
+            {location.pathname === '/' && <Bell size={21} className="text-eclo-graphite-dark" />}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold">ID: {chocadeiraId}</span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setQrCodeAberto(true)}
+              className="flex items-center gap-1 rounded-full border border-eclo-graphite-dark/30 px-3 py-1 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              <QrCode size={14} />
+              QR Code da Chocadeira
+            </button>
+            <Link
+              to={`/admin-simulador?id=${encodeURIComponent(chocadeiraId)}`}
+              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              Simulador
+            </Link>
+            <button
+              type="button"
+              onClick={onTrocarChocadeira}
+              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              Trocar
+            </button>
+          </div>
         </div>
       </header>
 
@@ -113,6 +143,16 @@ export default function Layout() {
           <span className="text-xs mt-1 font-medium">Configurações</span>
         </NavLink>
       </nav>
+
+      {qrCodeAberto && (
+        <Suspense fallback={null}>
+          <QRCodeChocadeiraModal
+            isOpen
+            onClose={() => setQrCodeAberto(false)}
+            chocadeiraId={chocadeiraId}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

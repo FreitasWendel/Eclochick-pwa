@@ -3,6 +3,7 @@ import { ref, set, update, get, remove, onValue } from 'firebase/database';
 import { db } from './firebase';
 import { FasesCiclo, CicloAtivo } from '../models/CicloModel';
 import { NotificationService } from './NotificationService';
+import { caminhoChocadeira } from './ChocadeiraService';
 import { getEspecieConfig, calcularDiaAtual, getSetpointsDaFase, getFasePorDia } from '../utils/config';
 
 // Normaliza ciclos antigos para o novo formato, mantendo compatibilidade.
@@ -55,10 +56,16 @@ function limparUndefined(obj) {
 
 export const CicloService = {
   // 1. INICIAR CICLO
-  iniciarCiclo: async (quantidadeOvosOuOpcoes, especieArg = 'galinha', pesoInicialBandejaArg = null) => {
+  iniciarCiclo: async (quantidadeOvosOuOpcoes, especieArg = 'galinha', pesoInicialBandejaArg = null, chocadeiraIdArg) => {
     const opcoes = typeof quantidadeOvosOuOpcoes === 'object' && quantidadeOvosOuOpcoes !== null
       ? quantidadeOvosOuOpcoes
-      : { quantidadeOvos: quantidadeOvosOuOpcoes, especie: especieArg, pesoInicialBandeja: pesoInicialBandejaArg };
+      : {
+        quantidadeOvos: quantidadeOvosOuOpcoes,
+        especie: especieArg,
+        pesoInicialBandeja: pesoInicialBandejaArg,
+        chocadeiraId: chocadeiraIdArg,
+      };
+    const chocadeiraId = opcoes.chocadeiraId || chocadeiraIdArg;
 
     const novoCiclo = new CicloAtivo({
       quantidadeOvos: opcoes.quantidadeOvos,
@@ -72,35 +79,41 @@ export const CicloService = {
     const configHardware = limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.INCUBACAO));
     const payloadCiclo = JSON.parse(JSON.stringify(novoCiclo));
 
-    await set(ref(db, 'ciclos/ativo'), payloadCiclo);
-    await update(ref(db, 'config'), configHardware);
+    await set(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')), payloadCiclo);
+    await update(ref(db, caminhoChocadeira(chocadeiraId, 'config')), configHardware);
 
     return novoCiclo;
   },
 
   // 2. VERIFICAR O ESTADO ATUAL (Deve rodar ao abrir o app ou em um timer)
-  verificarEstadoDoCiclo: async () => {
-    const snapshot = await get(ref(db, 'ciclos/ativo'));
+  verificarEstadoDoCiclo: async (chocadeiraId) => {
+    const snapshot = await get(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')));
     if (!snapshot.exists()) return null;
 
     const ciclo = normalizarCiclo(snapshot.val());
-    const sensoresSnap = await get(ref(db, 'sensores'));
+    const sensoresSnap = await get(ref(db, caminhoChocadeira(chocadeiraId, 'sensores')));
     const sensores = sensoresSnap.exists() ? sensoresSnap.val() : null;
 
-    const cicloAtualizado = await CicloService.avaliarEAtualizarEstadoCiclo(ciclo, { sensores, persistir: true });
+    const cicloAtualizado = await CicloService.avaliarEAtualizarEstadoCiclo(ciclo, {
+      sensores,
+      persistir: true,
+      chocadeiraId,
+    });
     return cicloAtualizado;
   },
 
   // Observa o ciclo ativo em tempo real (retorna unsubscribe).
-  ouvirCicloAtivo: (callback) => {
-    return onValue(ref(db, 'ciclos/ativo'), (snapshot) => {
-      callback(snapshot.val());
-    });
+  ouvirCicloAtivo: (callback, chocadeiraId, onError) => {
+    return onValue(
+      ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')),
+      (snapshot) => callback(snapshot.val()),
+      onError
+    );
   },
 
   // Observa o histórico em tempo real (retorna unsubscribe).
-  ouvirHistorico: (callback) => {
-    return onValue(ref(db, 'historico'), (snapshot) => {
+  ouvirHistorico: (callback, chocadeiraId) => {
+    return onValue(ref(db, caminhoChocadeira(chocadeiraId, 'historico')), (snapshot) => {
       const data = snapshot.val();
       if (!data) {
         callback([]);
@@ -118,7 +131,12 @@ export const CicloService = {
   },
 
   // Sincronização automática do ciclo (fase, viragem, setpoints, notificações).
-  avaliarEAtualizarEstadoCiclo: async (cicloEntrada, { agora = new Date(), sensores = null, persistir = true } = {}) => {
+  avaliarEAtualizarEstadoCiclo: async (cicloEntrada, {
+    agora = new Date(),
+    sensores = null,
+    persistir = true,
+    chocadeiraId,
+  } = {}) => {
     const ciclo = normalizarCiclo(cicloEntrada);
     if (!ciclo) return null;
 
@@ -223,10 +241,10 @@ export const CicloService = {
 
     if (persistir && houveMudanca) {
       if (Object.keys(atualizacoesCiclo).length > 0) {
-        await update(ref(db, 'ciclos/ativo'), atualizacoesCiclo);
+        await update(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')), atualizacoesCiclo);
       }
       if (Object.keys(atualizacoesConfig).length > 0) {
-        await update(ref(db, 'config'), atualizacoesConfig);
+        await update(ref(db, caminhoChocadeira(chocadeiraId, 'config')), atualizacoesConfig);
       }
     }
 
@@ -254,17 +272,17 @@ export const CicloService = {
   },
 
   // 3. MUDANÇA AUTOMÁTICA PARA FASE DE ECLOSÃO (compatibilidade)
-  mudarParaFaseEclosao: async (ciclo) => {
+  mudarParaFaseEclosao: async (ciclo, chocadeiraId) => {
     const normalizado = normalizarCiclo(ciclo);
     const especieConfig = getEspecieConfig(normalizado.especie);
     const setpoints = getSetpointsDaFase(especieConfig, FasesCiclo.ECLOSAO);
-    await update(ref(db, 'ciclos/ativo'), {
+    await update(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')), {
       fase: FasesCiclo.ECLOSAO,
       faseAtual: FasesCiclo.ECLOSAO,
       viragemAtiva: false,
       setpointsAtuais: { temperaturaAlvo: setpoints.temperaturaAlvo, umidadeAlvo: setpoints.umidadeAlvo, viragemAtiva: false },
     });
-    await update(ref(db, 'config'), limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.ECLOSAO)));
+    await update(ref(db, caminhoChocadeira(chocadeiraId, 'config')), limparUndefined(buildConfigHardware(especieConfig, FasesCiclo.ECLOSAO)));
     NotificationService.enviar(
       "Fase de Eclosão iniciada",
       `Viragem de ovos desligada automaticamente. Temperatura ajustada para ${setpoints.temperaturaAlvo.toFixed(1)}°C e umidade para ${setpoints.umidadeAlvo}%.`,
@@ -273,20 +291,20 @@ export const CicloService = {
   },
 
   // Registra peso na transferência e calcula perda.
-  registrarPesoTransferencia: async (pesoTransferenciaBandeja) => {
-    const snapshot = await get(ref(db, 'ciclos/ativo'));
+  registrarPesoTransferencia: async (pesoTransferenciaBandeja, chocadeiraId) => {
+    const snapshot = await get(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')));
     if (!snapshot.exists()) throw new Error("Nenhum ciclo ativo.");
     const ciclo = normalizarCiclo(snapshot.val());
     const peso = Number(pesoTransferenciaBandeja);
     if (!Number.isFinite(peso) || peso <= 0) throw new Error("Peso de transferência inválido.");
 
-    await update(ref(db, 'ciclos/ativo'), { pesoTransferenciaBandeja: peso });
+    await update(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')), { pesoTransferenciaBandeja: peso });
     return { ...ciclo, pesoTransferenciaBandeja: peso };
   },
 
   // 4. FINALIZAR CICLO E CALCULAR EFICIÊNCIA
-  finalizarCiclo: async (ovosEclodidos, { status = 'Concluído' } = {}) => {
-    const snapshot = await get(ref(db, 'ciclos/ativo'));
+  finalizarCiclo: async (ovosEclodidos, { status = 'Concluído', chocadeiraId } = {}) => {
+    const snapshot = await get(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')));
     if (!snapshot.exists()) throw new Error("Nenhum ciclo ativo.");
 
     const ciclo = normalizarCiclo(snapshot.val());
@@ -331,12 +349,12 @@ export const CicloService = {
       pesoTransferenciaBandeja: ciclo.pesoTransferenciaBandeja ?? null,
     };
 
-    await set(ref(db, `historico/${ciclo.id}`), registroHistorico);
-    await remove(ref(db, 'ciclos/ativo'));
+    await set(ref(db, caminhoChocadeira(chocadeiraId, `historico/${ciclo.id}`)), registroHistorico);
+    await remove(ref(db, caminhoChocadeira(chocadeiraId, 'ciclos/ativo')));
 
     // Reseta o hardware para padrão seguro (galinha/incubação) mantendo compatibilidade.
     const configPadrao = getEspecieConfig('galinha').incubacao;
-    await update(ref(db, 'config'), {
+    await update(ref(db, caminhoChocadeira(chocadeiraId, 'config')), {
       temp_min: configPadrao.tempMin,
       temp_max: configPadrao.tempMax,
       umid_min: configPadrao.umidMin,

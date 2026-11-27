@@ -1,7 +1,8 @@
 // src/pages/Home.jsx
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { ref, onValue } from 'firebase/database';
 import { db } from '../services/firebase';
+import { caminhoChocadeira } from '../services/ChocadeiraService';
 import { CicloService } from '../services/CicloService';
 import { NotificationService } from '../services/NotificationService';
 import { SoundAlertService } from '../services/SoundAlertService';
@@ -11,7 +12,7 @@ import ModalFinalizarCiclo from '../components/ModalFinalizarCiclo';
 import ModalIniciarCiclo from '../components/ModalIniciarCiclo';
 import toast from 'react-hot-toast';
 
-export default function Home() {
+export default function Home({ chocadeiraId }) {
   const [dados, setDados] = useState({
     temperatura: 0,
     umidade: 0,
@@ -27,16 +28,17 @@ export default function Home() {
   const [navegadorOnline, setNavegadorOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [alertasAtivos, setAlertasAtivos] = useState([]);
   const cicloRef = useRef(null);
-  const ultimaLeituraRef = useRef(Date.now());
+  const ultimaLeituraRef = useRef(null);
   const dadosRef = useRef(dados);
 
   useEffect(() => { cicloRef.current = cicloAtivo; }, [cicloAtivo]);
   useEffect(() => { dadosRef.current = dados; }, [dados]);
+  useEffect(() => { ultimaLeituraRef.current = Date.now(); }, []);
 
-  const carregarCiclo = async ({ silencioso = false } = {}) => {
+  const carregarCiclo = useCallback(async ({ silencioso = false } = {}) => {
     if (!silencioso) setCarregandoCiclo(true);
     try {
-      const estado = await CicloService.verificarEstadoDoCiclo();
+      const estado = await CicloService.verificarEstadoDoCiclo(chocadeiraId);
       setCicloAtivo(estado);
       if (estado?.pesoTransferenciaBandeja != null) {
         setPesoTransferencia(String(estado.pesoTransferenciaBandeja));
@@ -46,15 +48,15 @@ export default function Home() {
     } finally {
       if (!silencioso) setCarregandoCiclo(false);
     }
-  };
+  }, [chocadeiraId]);
 
   useEffect(() => {
     NotificationService.solicitarPermissao();
     const inicial = setTimeout(() => { void carregarCiclo(); }, 0);
     const intervalo = setInterval(() => { void carregarCiclo({ silencioso: true }); }, 60_000);
 
-    const sensoresRef = ref(db, 'sensores');
-    const statusRef = ref(db, 'status');
+    const sensoresRef = ref(db, caminhoChocadeira(chocadeiraId, 'sensores'));
+    const statusRef = ref(db, caminhoChocadeira(chocadeiraId, 'status'));
     const connectedRef = ref(db, '.info/connected');
 
     const unsubscribeSensores = onValue(sensoresRef, (snapshot) => {
@@ -103,7 +105,7 @@ export default function Home() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [chocadeiraId, carregarCiclo]);
 
   const ultimoAlertaNotificadoRef = useRef({});
 
@@ -199,7 +201,7 @@ export default function Home() {
       const payload = typeof dadosCiclo === 'number'
         ? { quantidadeOvos: dadosCiclo, especie: 'galinha' }
         : dadosCiclo;
-      await CicloService.iniciarCiclo(payload);
+      await CicloService.iniciarCiclo({ ...payload, chocadeiraId });
       await carregarCiclo();
       setIsModalIniciarOpen(false);
       toast.success('Ciclo iniciado com automação ativa!', { id: loadingToast });
@@ -215,7 +217,7 @@ export default function Home() {
     setIsProcessing(true);
     const loadingToast = toast.loading('Calculando resultados...');
     try {
-      const resultado = await CicloService.finalizarCiclo(qtdEclodidos);
+      const resultado = await CicloService.finalizarCiclo(qtdEclodidos, { chocadeiraId });
       setCicloAtivo(null);
       setPesoTransferencia('');
       setIsModalFinalizarOpen(false);
@@ -235,7 +237,7 @@ export default function Home() {
       return;
     }
     try {
-      await CicloService.registrarPesoTransferencia(peso);
+      await CicloService.registrarPesoTransferencia(peso, chocadeiraId);
       toast.success('Peso de transferência registrado.');
       await carregarCiclo();
     } catch (error) {

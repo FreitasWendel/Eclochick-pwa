@@ -14,9 +14,14 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
-  const { temperatura, umidade, conectado, fastForward, definirDiaCiclo } = req.body || {};
+  const { chocadeiraId, temperatura, umidade, conectado, fastForward, definirDiaCiclo } = req.body || {};
 
   const firebaseDbUrl = 'https://projeto-senai-3d6bb-default-rtdb.firebaseio.com';
+  const id = String(chocadeiraId || '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) {
+    return res.status(400).json({ error: 'Informe um ID de chocadeira válido.' });
+  }
+  const chocadeiraUrl = `${firebaseDbUrl}/CHOCADEIRAS/${encodeURIComponent(id)}`;
 
   try {
     // Atualiza os sensores via REST API do Firebase (quando enviados)
@@ -24,7 +29,7 @@ export default async function handler(req, res) {
       if (temperatura === undefined || umidade === undefined) {
         return res.status(400).json({ error: 'Temperatura e umidade são obrigatórias quando enviadas.' });
       }
-      await fetch(`${firebaseDbUrl}/sensores.json`, {
+      await fetch(`${chocadeiraUrl}/sensores.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -36,7 +41,7 @@ export default async function handler(req, res) {
 
     // Atualiza o status
     if (conectado !== undefined) {
-      await fetch(`${firebaseDbUrl}/status.json`, {
+      await fetch(`${chocadeiraUrl}/status.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conectado: Boolean(conectado) }),
@@ -45,7 +50,7 @@ export default async function handler(req, res) {
 
     // Fast-forward de ciclo para testes: avança dias/horas ajustando data_inicio.
     if (fastForward || definirDiaCiclo !== undefined) {
-      const cicloResp = await fetch(`${firebaseDbUrl}/ciclos/ativo.json`);
+      const cicloResp = await fetch(`${chocadeiraUrl}/ciclos/ativo.json`);
       const ciclo = await cicloResp.json();
       if (!ciclo || !ciclo.data_inicio) {
         return res.status(400).json({ error: 'Nenhum ciclo ativo para simular fast-forward.' });
@@ -71,7 +76,7 @@ export default async function handler(req, res) {
         novaDataInicio = new Date(novaDataInicio.getTime() - (dias * 24 + horas) * 60 * 60 * 1000);
       }
 
-      await fetch(`${firebaseDbUrl}/ciclos/ativo.json`, {
+      await fetch(`${chocadeiraUrl}/ciclos/ativo.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data_inicio: novaDataInicio.toISOString() }),
