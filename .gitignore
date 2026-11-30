@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+.firebase/
+
+# Local audit files
+*varredura*
+varredura antes/
+varredura depois/
+ALTERACOES_AUTOMACAO_INCUBACAO.md
 
 # Editor directories and files
 .vscode/*

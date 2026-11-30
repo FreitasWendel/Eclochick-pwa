@@ -1,57 +1,158 @@
 // src/components/Layout.jsx
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Home,Activity, Settings } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Bell, Home, Activity, Settings, Volume2, VolumeX, Moon, Sun, QrCode } from 'lucide-react';
+import { SoundAlertService } from '../services/SoundAlertService';
+import { NotificationService } from '../services/NotificationService';
 
+const THEME_KEY = 'eclochick_theme';
+const QRCodeChocadeiraModal = lazy(() => import('./QRCodeChocadeiraModal'));
 
-export default function Layout() {
+function getInitialTheme() {
+  if (typeof window === 'undefined') return 'light';
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'dark' || saved === 'light') return saved;
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+function applyTheme(theme) {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#EBB91C');
+  }
+}
+
+export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
   const location = useLocation();
+  const [somAtivo, setSomAtivo] = useState(!SoundAlertService.isMuted());
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [qrCodeAberto, setQrCodeAberto] = useState(false);
 
-  // Mapeia a rota atual para mudar o título no Header
+  useEffect(() => {
+    applyTheme(theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  const alternarTema = () => {
+    setTheme((atual) => (atual === 'dark' ? 'light' : 'dark'));
+  };
+
   const getTitle = () => {
     if (location.pathname === '/history') return 'Histórico de Incubação';
     if (location.pathname === '/config') return 'Configurações';
     return 'Eclochick';
   };
 
+  const alternarSom = async () => {
+    await SoundAlertService.unlockAudio();
+    await NotificationService.solicitarPermissao();
+    const muted = SoundAlertService.toggleMute();
+    const ativo = !muted;
+    setSomAtivo(ativo);
+    if (ativo) {
+      await SoundAlertService.playTest();
+    }
+  };
+
   return (
-    <div className="flex flex-col h-screen bg-eclo-bg">
-      {/* HEADER VERDE */}
-      <header className="bg-eclo-green text-white p-6 pt-10 rounded-b-3xl flex justify-between items-center shadow-md">
-        <h1 className="text-2xl font-bold">{getTitle()}</h1>
-        {location.pathname === '/' && <Bell size={24} />}
+    <div className="flex flex-col h-screen bg-eclo-bg text-eclo-graphite-dark">
+      <header className="bg-eclo-primary text-eclo-graphite-dark px-5 py-5 pt-8 rounded-b-3xl shadow-md">
+        <div className="flex justify-between items-center gap-3">
+          <h1 className="text-xl sm:text-2xl font-bold">{getTitle()}</h1>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={alternarTema}
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+              title={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+            >
+              {theme === 'dark' ? <Sun size={21} /> : <Moon size={21} />}
+            </button>
+            <button
+              type="button"
+              onClick={alternarSom}
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              aria-label={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
+              title={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
+            >
+              {somAtivo ? <Volume2 size={21} /> : <VolumeX size={21} />}
+            </button>
+            {location.pathname === '/' && <Bell size={21} className="text-eclo-graphite-dark" />}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold">ID: {chocadeiraId}</span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setQrCodeAberto(true)}
+              className="flex items-center gap-1 rounded-full border border-eclo-graphite-dark/30 px-3 py-1 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              <QrCode size={14} />
+              QR Code da Chocadeira
+            </button>
+            <Link
+              to={`/admin-simulador?id=${encodeURIComponent(chocadeiraId)}`}
+              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              Simulador
+            </Link>
+            <button
+              type="button"
+              onClick={onTrocarChocadeira}
+              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+            >
+              Trocar
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* CONTEÚDO DA PÁGINA (Muda conforme a rota) */}
       <main className="flex-1 overflow-y-auto pb-20">
         <Outlet />
       </main>
 
-      {/* MENU INFERIOR */}
-      <nav className="fixed bottom-0 w-full bg-white border-t border-gray-200 flex justify-around py-3 shadow-lg">
-        <NavLink 
-          to="/" 
-          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-green' : 'text-gray-500'}`}
+      <nav className="fixed bottom-0 w-full bg-eclo-card border-t border-eclo-border flex justify-around py-3 shadow-lg">
+        <NavLink
+          to="/"
+          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-primary' : 'text-eclo-graphite'}`}
         >
           <Home size={24} />
-          <span className="text-xs mt-1">Início</span>
-        </NavLink>
-        
-        <NavLink 
-          to="/history" 
-          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-green' : 'text-gray-500'}`}
-        >
-          <Activity size={24} />
-          <span className="text-xs mt-1">Histórico</span>
+          <span className="text-xs mt-1 font-medium">Início</span>
         </NavLink>
 
-        <NavLink 
-          to="/config" 
-          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-green' : 'text-gray-500'}`}
+        <NavLink
+          to="/history"
+          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-primary' : 'text-eclo-graphite'}`}
+        >
+          <Activity size={24} />
+          <span className="text-xs mt-1 font-medium">Histórico</span>
+        </NavLink>
+
+        <NavLink
+          to="/config"
+          className={({ isActive }) => `flex flex-col items-center ${isActive ? 'text-eclo-primary' : 'text-eclo-graphite'}`}
         >
           <Settings size={24} />
-          <span className="text-xs mt-1">Config</span>
+          <span className="text-xs mt-1 font-medium">Configurações</span>
         </NavLink>
       </nav>
+
+      {qrCodeAberto && (
+        <Suspense fallback={null}>
+          <QRCodeChocadeiraModal
+            isOpen
+            onClose={() => setQrCodeAberto(false)}
+            chocadeiraId={chocadeiraId}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

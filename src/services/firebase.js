@@ -3,21 +3,13 @@ import { initializeApp } from "firebase/app";
 import { getDatabase } from "firebase/database";
 
 const firebaseConfig = {
-
-  apiKey: "AIzaSyDWMjcGFsA6hbnc5yp1bEmIFJGvP8Zmxz8",
-
-  authDomain: "testeprototipo-74ae9.firebaseapp.com",
-
-  databaseURL: "https://testeprototipo-74ae9-default-rtdb.firebaseio.com",
-
-  projectId: "testeprototipo-74ae9",
-
-  storageBucket: "testeprototipo-74ae9.firebasestorage.app",
-
-  messagingSenderId: "419764444892",
-
-  appId: "1:419764444892:web:f12c1e7322dd0db2eb1e19"
-
+  apiKey: "AIzaSyBrX3BQ1PZ1DQ8YwrTEfq-x1jGZeSC_Bh0",
+  authDomain: "projeto-senai-3d6bb.firebaseapp.com",
+  databaseURL: "https://projeto-senai-3d6bb-default-rtdb.firebaseio.com",
+  projectId: "projeto-senai-3d6bb",
+  storageBucket: "projeto-senai-3d6bb.firebasestorage.app",
+  messagingSenderId: "1086228142420",
+  appId: "1:1086228142420:web:a826429f6024b430e5d0c1"
 };
 
 
