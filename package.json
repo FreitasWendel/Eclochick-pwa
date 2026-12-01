@@ -19,8 +19,8 @@
     "emulator:activation:seed": "node scripts/seed-activation-emulator.js",
     "emulator:activation:provision": "node scripts/provision-activation-emulator.js",
     "provision:activation": "node scripts/provision-activation.js",
-    "test": "vitest run --exclude tests/database.rules.test.js --exclude tests/activation.emulator.test.js",
-    "test:rules": "firebase emulators:exec --only database --project demo-eclochick-rules \"vitest run tests/database.rules.test.js\"",
+    "test": "vitest run --exclude tests/database.rules.test.js --exclude tests/simulator.rules.test.js --exclude tests/activation.emulator.test.js",
+    "test:rules": "firebase emulators:exec --only database --project demo-eclochick-rules \"vitest run tests/database.rules.test.js tests/simulator.rules.test.js\"",
     "test:activation": "firebase emulators:exec --config firebase.activation.emulator.json --only auth,database --project demo-eclochick-activation \"vitest run tests/activation.emulator.test.js\"",
     "provision:chocadeira": "node scripts/provision-chocadeira.js"
   },

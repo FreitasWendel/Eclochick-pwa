@@ -1,5 +1,9 @@
 import { getAdminAuth, getAdminDatabase, getAllowedOrigins } from './_lib/firebaseAdmin.js';
 import { tokenAutorizaChocadeira, validarUrlBancoSimulador } from './_lib/access.js';
+import {
+  obterLimitesOperacionaisLeitura,
+  validarLeituraSensor,
+} from '../src/utils/validacaoLeitura.js';
 import process from 'node:process';
 
 function responderCors(req, res) {
@@ -78,21 +82,14 @@ export default async function handler(req, res) {
     const baseRef = database.ref(`CHOCADEIRAS/${id}`);
 
     if (body.temperatura !== undefined || body.umidade !== undefined) {
-      const temperatura = Number(body.temperatura);
-      const umidade = Number(body.umidade);
-      if (
-        body.temperatura === undefined
-        || body.umidade === undefined
-        || !Number.isFinite(temperatura)
-        || temperatura < -20
-        || temperatura > 80
-        || !Number.isFinite(umidade)
-        || umidade < 0
-        || umidade > 100
-      ) {
-        return res.status(400).json({ error: 'Temperatura ou umidade inválida.' });
+      const cicloSnapshot = await baseRef.child('ciclos/ativo').get();
+      const limites = obterLimitesOperacionaisLeitura(cicloSnapshot.val());
+      const leitura = { temperatura: body.temperatura, umidade: body.umidade };
+      const erros = validarLeituraSensor(leitura, limites);
+      if (erros.length) {
+        return res.status(400).json({ error: erros.join(' ') });
       }
-      await baseRef.child('sensores').update({ temperatura, umidade });
+      await baseRef.child('sensores').update(leitura);
     }
 
     if (body.conectado !== undefined) {

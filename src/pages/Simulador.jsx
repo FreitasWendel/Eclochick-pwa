@@ -3,9 +3,15 @@ import { useState, useEffect } from 'react';
 import { Thermometer, Droplets, Wifi, Send, FastForward, CalendarClock } from 'lucide-react';
 import { get, ref, update } from '@firebase/database';
 import { CicloService } from '../services/CicloService';
+import { enviarLeituraSimulada } from '../services/SimulacaoService';
 import { db } from '../services/firebase';
 import { caminhoChocadeira, validarChocadeiraId } from '../services/ChocadeiraService';
 import { getEspecieConfig, calcularDiaAtual, getSetpointsDaFase, getFasePorDia } from '../utils/config';
+import {
+  converterLeituraSimulada,
+  obterLimitesOperacionaisLeitura,
+  validarLeituraSensor,
+} from '../utils/validacaoLeitura.js';
 import toast from 'react-hot-toast';
 
 export default function Simulador({ chocadeiraId }) {
@@ -42,13 +48,23 @@ export default function Simulador({ chocadeiraId }) {
   const faseAtual = diaAtual ? getFasePorDia(diaAtual, especieConfig) : (cicloAtivo?.faseAtual || 'incubacao');
   const setpoints = getSetpointsDaFase(especieConfig, faseAtual);
   const enviarDados = async () => {
+    const { leitura, erros: errosConversao } = converterLeituraSimulada(temp, umid);
+    if (errosConversao.length) {
+      toast.error(errosConversao.join(' '));
+      return;
+    }
+
+    const limites = obterLimitesOperacionaisLeitura(cicloAtivo);
+    const errosLeitura = validarLeituraSensor(leitura, limites);
+    if (errosLeitura.length) {
+      toast.error(errosLeitura.join(' '));
+      return;
+    }
+
     setIsEnviando(true);
     const loadingToast = toast.loading('Enviando dados para o app...');
     try {
-      await update(ref(db, caminhoChocadeira(chocadeiraId, 'sensores')), {
-        temperatura: Number(temp),
-        umidade: Number(umid),
-      });
+      await enviarLeituraSimulada(chocadeiraId, leitura);
       await update(ref(db, caminhoChocadeira(chocadeiraId, 'status')), { conectado: Boolean(conectado) });
       toast.success('Dados enviados! Olhe o app no celular.', { id: loadingToast });
     } catch (error) {
@@ -161,14 +177,14 @@ export default function Simulador({ chocadeiraId }) {
             <label className="flex items-center gap-2 text-sm font-semibold text-eclo-graphite-dark mb-1">
               <Thermometer size={16} className="text-eclo-danger" /> Temperatura (°C)
             </label>
-            <input type="number" step="0.1" value={temp} onChange={(e) => setTemp(e.target.value)} className="w-full p-3 border border-eclo-border rounded-xl text-lg font-bold text-eclo-graphite-dark focus:outline-none focus:ring-2 focus:ring-eclo-primary" />
+            <input type="number" step="0.1" min={faseAtual === 'eclosao' ? especieConfig.eclosao.tempMin : especieConfig.incubacao.tempMin} max={faseAtual === 'eclosao' ? especieConfig.eclosao.tempMax : especieConfig.incubacao.tempMax} value={temp} onChange={(e) => setTemp(e.target.value)} className="w-full p-3 border border-eclo-border rounded-xl text-lg font-bold text-eclo-graphite-dark focus:outline-none focus:ring-2 focus:ring-eclo-primary" />
           </div>
 
           <div>
             <label className="flex items-center gap-2 text-sm font-semibold text-eclo-graphite-dark mb-1">
               <Droplets size={16} className="text-blue-500" /> Umidade (%)
             </label>
-            <input type="number" value={umid} onChange={(e) => setUmid(e.target.value)} className="w-full p-3 border border-eclo-border rounded-xl text-lg font-bold text-eclo-graphite-dark focus:outline-none focus:ring-2 focus:ring-eclo-primary" />
+            <input type="number" min="0" max="100" value={umid} onChange={(e) => setUmid(e.target.value)} className="w-full p-3 border border-eclo-border rounded-xl text-lg font-bold text-eclo-graphite-dark focus:outline-none focus:ring-2 focus:ring-eclo-primary" />
           </div>
 
           <div className="flex justify-between items-center bg-eclo-primary-soft/50 p-3 rounded-xl border border-eclo-border mt-2">

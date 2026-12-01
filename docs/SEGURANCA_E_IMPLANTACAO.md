@@ -80,7 +80,7 @@ $env:VITE_AUTH_API_URL = "http://127.0.0.1:4242/api/auth/login"
 npm run dev -- --host 127.0.0.1 --port 5176
 ```
 
-Abra `http://127.0.0.1:5176` e use os PINs impressos pelo seed. Para verificar regras automatizadas, execute `npm run test:rules`; esse comando usa outro projeto `demo-` na porta padrão 9000 e não toca na base semeada nem na produção. `firebase.emulator.json` aponta para as regras restritivas de `database.rules.json`. A regra alternativa de simulação, se usada localmente, nunca deve ser publicada.
+Abra `http://127.0.0.1:5176` e use os PINs impressos pelo seed. Para verificar regras automatizadas, execute `npm run test:rules`; esse comando usa outro projeto `demo-` na porta padrão 9000 e não toca na base semeada nem na produção. `firebase.emulator.json` aponta para `database.rules.emulator.json`, que mantém o escopo autenticado por equipamento e valida leituras gravadas diretamente no Emulator. A temperatura aceita nessa regra usa o envelope operacional global já definido pelas fases das espécies (36,5°C a 37,8°C), não uma faixa física presumida para o sensor; a interface e os serviços aplicam os limites exatos da fase. A umidade aceita vai de 0% a 100%. A configuração de produção continua usando `database.rules.json`, que nega gravações web em `sensores` e `status`. Nunca publique as regras de emulador.
 
 ## Testar ativação por QR localmente
 

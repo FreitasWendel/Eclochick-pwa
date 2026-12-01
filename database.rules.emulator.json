@@ -13,8 +13,15 @@
     "CHOCADEIRAS": {
       "$chocadeiraId": {
         "sensores": {
+          ".validate": "newData.hasChildren(['temperatura', 'umidade'])",
           ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
-          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+          "temperatura": {
+            ".validate": "newData.isNumber() && ((root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_min').exists() && newData.val() >= root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_min').val()) || (!root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_min').exists() && newData.val() >= 37.5)) && ((root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_max').exists() && newData.val() <= root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_max').val()) || (!root.child('CHOCADEIRAS').child($chocadeiraId).child('config').child('temp_max').exists() && newData.val() <= 37.8))"
+          },
+          "umidade": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          }
         },
         "status": {
           ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",

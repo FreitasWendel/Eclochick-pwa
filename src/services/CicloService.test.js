@@ -14,6 +14,7 @@ vi.mock('./firebase', () => ({ db: {} }));
 
 import { readFileSync } from 'node:fs';
 import { CicloService } from './CicloService';
+import { NotificationService } from './NotificationService';
 
 const fixture = JSON.parse(readFileSync(new URL('../../tests/fixtures/chocadeiras.json', import.meta.url), 'utf8'));
 const chocadeiras = fixture.CHOCADEIRAS;
@@ -64,5 +65,29 @@ describe('compatibilidade do ciclo com as estruturas fornecidas', () => {
     expect(databaseMocks.set).not.toHaveBeenCalled();
     expect(databaseMocks.update).not.toHaveBeenCalled();
     expect(databaseMocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('ignora leituras inválidas ao processar alertas do ciclo', async () => {
+    const enviar = vi.spyOn(NotificationService, 'enviar').mockResolvedValue(false);
+    const avisar = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await CicloService.avaliarEAtualizarEstadoCiclo({
+      especie: 'galinha',
+      data_inicio: new Date().toISOString(),
+      faseAtual: 'incubacao',
+      modoAutomatico: false,
+      notificacoes: {},
+    }, {
+      sensores: { temperatura: 10_000_000, umidade: 60 },
+      persistir: false,
+    });
+
+    expect(avisar).toHaveBeenCalledWith(
+      'Leitura inválida ignorada ao processar o ciclo:',
+      expect.stringContaining('Temperatura fora da faixa operacional')
+    );
+    expect(enviar).not.toHaveBeenCalled();
+    enviar.mockRestore();
+    avisar.mockRestore();
   });
 });

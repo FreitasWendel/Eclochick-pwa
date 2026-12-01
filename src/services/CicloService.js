@@ -5,6 +5,7 @@ import { FasesCiclo, CicloAtivo } from '../models/CicloModel';
 import { NotificationService } from './NotificationService';
 import { caminhoChocadeira } from './ChocadeiraService';
 import { getEspecieConfig, calcularDiaAtual, getSetpointsDaFase, getFasePorDia } from '../utils/config';
+import { obterFaixaOperacionalGlobal, validarLeituraSensor } from '../utils/validacaoLeitura.js';
 
 // Normaliza ciclos antigos para o novo formato, mantendo compatibilidade.
 function normalizarCiclo(ciclo) {
@@ -149,23 +150,28 @@ export const CicloService = {
 
     // Alertas de sensores usando setpoints atuais/fase.
     if (sensores) {
-      const faseRef = ciclo.faseAtual || FasesCiclo.INCUBACAO;
-      const faseCfg = faseRef === FasesCiclo.ECLOSAO ? especieConfig.eclosao : especieConfig.incubacao;
-      const temp = Number(sensores.temperatura);
-      const umid = Number(sensores.umidade);
-      if (Number.isFinite(temp) && (temp < faseCfg.tempMin || temp > faseCfg.tempMax)) {
-        NotificationService.enviar(
-          "Alerta de Temperatura!",
-          `Temp atual: ${temp.toFixed(1)}°C. Fora do ideal (${faseCfg.tempMin.toFixed(1)} - ${faseCfg.tempMax.toFixed(1)}°C).`,
-          { tag: 'alerta-temp' }
-        );
-      }
-      if (Number.isFinite(umid) && (umid < faseCfg.umidMin || umid > faseCfg.umidMax)) {
-        NotificationService.enviar(
-          "Alerta de Umidade!",
-          `Umidade atual: ${umid.toFixed(0)}%. Fora do ideal (${faseCfg.umidMin} - ${faseCfg.umidMax}%).`,
-          { tag: 'alerta-umid' }
-        );
+      const errosLeitura = validarLeituraSensor(sensores, obterFaixaOperacionalGlobal());
+      if (errosLeitura.length) {
+        console.warn('Leitura inválida ignorada ao processar o ciclo:', errosLeitura.join(' '));
+      } else {
+        const faseRef = ciclo.faseAtual || FasesCiclo.INCUBACAO;
+        const faseCfg = faseRef === FasesCiclo.ECLOSAO ? especieConfig.eclosao : especieConfig.incubacao;
+        const temp = sensores.temperatura;
+        const umid = sensores.umidade;
+        if (temp < faseCfg.tempMin || temp > faseCfg.tempMax) {
+          NotificationService.enviar(
+            "Alerta de Temperatura!",
+            `Temp atual: ${temp.toFixed(1)}°C. Fora do ideal (${faseCfg.tempMin.toFixed(1)} - ${faseCfg.tempMax.toFixed(1)}°C).`,
+            { tag: 'alerta-temp' }
+          );
+        }
+        if (umid < faseCfg.umidMin || umid > faseCfg.umidMax) {
+          NotificationService.enviar(
+            "Alerta de Umidade!",
+            `Umidade atual: ${umid.toFixed(0)}%. Fora do ideal (${faseCfg.umidMin} - ${faseCfg.umidMax}%).`,
+            { tag: 'alerta-umid' }
+          );
+        }
       }
     }
 

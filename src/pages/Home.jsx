@@ -7,6 +7,7 @@ import { CicloService } from '../services/CicloService';
 import { NotificationService } from '../services/NotificationService';
 import { SoundAlertService } from '../services/SoundAlertService';
 import { getEspecieConfig, calcularPerdaPeso, classificarPerdaPeso, getSetpointsDaFase } from '../utils/config';
+import { obterFaixaOperacionalGlobal, validarLeituraSensor } from '../utils/validacaoLeitura.js';
 import { Wifi, Thermometer, Droplets, PlayCircle, CheckCircle, Egg, AlertTriangle, Scale, VolumeX } from 'lucide-react';
 import ModalFinalizarCiclo from '../components/ModalFinalizarCiclo';
 import ModalIniciarCiclo from '../components/ModalIniciarCiclo';
@@ -27,6 +28,7 @@ export default function Home({ chocadeiraId }) {
   const [firebaseConectado, setFirebaseConectado] = useState(true);
   const [navegadorOnline, setNavegadorOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [alertasAtivos, setAlertasAtivos] = useState([]);
+  const [erroLeituraSensor, setErroLeituraSensor] = useState('');
   const cicloRef = useRef(null);
   const ultimaLeituraRef = useRef(null);
   const dadosRef = useRef(dados);
@@ -61,8 +63,19 @@ export default function Home({ chocadeiraId }) {
     const unsubscribeSensores = onValue(sensoresRef, (snapshot) => {
       const data = snapshot.val();
       if (data) {
-        const tempNum = Number(data.temperatura) || 0;
-        const umidNum = Number(data.umidade) || 0;
+        const errosLeitura = validarLeituraSensor(data, obterFaixaOperacionalGlobal());
+        if (errosLeitura.length) {
+          const mensagem = `Leitura de sensor descartada. ${errosLeitura.join(' ')}`;
+          setErroLeituraSensor(mensagem);
+          console.warn(mensagem);
+          toast.error(mensagem, { id: 'leitura-sensor-invalida' });
+          return;
+        }
+
+        const tempNum = data.temperatura;
+        const umidNum = data.umidade;
+        setErroLeituraSensor('');
+        toast.dismiss('leitura-sensor-invalida');
         ultimaLeituraRef.current = Date.now();
         setDados((prev) => ({ ...prev, temperatura: tempNum, umidade: umidNum }));
 
@@ -286,6 +299,12 @@ export default function Home({ chocadeiraId }) {
               <p className="mt-1 text-xs flex items-center gap-1 opacity-80"><VolumeX size={12} /> Alarme sonoro silenciado</p>
             )}
           </div>
+        </div>
+      )}
+
+      {erroLeituraSensor && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-eclo-danger">
+          {erroLeituraSensor}
         </div>
       )}
 

@@ -15,7 +15,7 @@ if (!loopbackHosts.has(emulatorHost)) {
   throw new Error('O seed exige um host loopback do Firebase Database Emulator.');
 }
 
-const rules = readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8');
+const rules = readFileSync(new URL('../database.rules.emulator.json', import.meta.url), 'utf8');
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/chocadeiras.json', import.meta.url), 'utf8'));
 const ids = Object.keys(fixture.CHOCADEIRAS);
 const testEnv = await initializeTestEnvironment({
