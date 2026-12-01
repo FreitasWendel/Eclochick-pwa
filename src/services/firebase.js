@@ -5,13 +5,13 @@ import { connectDatabaseEmulator, getDatabase } from "@firebase/database";
 import { requireFirebaseEmulatorInDevelopment } from "./firebaseConfig";
 
 const productionFirebaseConfig = {
-  apiKey: "AIzaSyBrX3BQ1PZ1DQ8YwrTEfq-x1jGZeSC_Bh0",
-  authDomain: "projeto-senai-3d6bb.firebaseapp.com",
-  databaseURL: "https://projeto-senai-3d6bb-default-rtdb.firebaseio.com",
-  projectId: "projeto-senai-3d6bb",
-  storageBucket: "projeto-senai-3d6bb.firebasestorage.app",
-  messagingSenderId: "1086228142420",
-  appId: "1:1086228142420:web:a826429f6024b430e5d0c1"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
 const emulatorEnabled = import.meta.env.VITE_FIREBASE_USE_EMULATOR === 'true';
@@ -28,7 +28,6 @@ const firebaseConfig = emulatorEnabled
     appId: '1:1234567890:web:emulator',
   }
   : productionFirebaseConfig;
-
 
 // Inicializa o Firebase
 const app = initializeApp(firebaseConfig);
