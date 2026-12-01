@@ -39,7 +39,7 @@ function normalizarHistorico(item) {
   };
 }
 
-export default function History() {
+export default function History({ chocadeiraId }) {
   const [historico, setHistorico] = useState([]);
   const [cicloAtivo, setCicloAtivo] = useState(null);
   const [carregandoHistorico, setCarregandoHistorico] = useState(true);
@@ -49,16 +49,16 @@ export default function History() {
     const unsubHistorico = CicloService.ouvirHistorico((lista) => {
       setHistorico((lista || []).map(normalizarHistorico));
       setCarregandoHistorico(false);
-    });
+    }, chocadeiraId);
     const unsubCiclo = CicloService.ouvirCicloAtivo((ciclo) => {
       setCicloAtivo(ciclo || null);
       setCarregandoCiclo(false);
-    });
+    }, chocadeiraId);
     return () => {
       if (typeof unsubHistorico === 'function') unsubHistorico();
       if (typeof unsubCiclo === 'function') unsubCiclo();
     };
-  }, []);
+  }, [chocadeiraId]);
 
   const carregando = carregandoHistorico || carregandoCiclo;
 

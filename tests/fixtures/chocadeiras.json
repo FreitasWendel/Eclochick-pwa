@@ -1,0 +1,102 @@
+{
+  "CHOCADEIRAS": {
+    "CHOC-001": {
+      "atuadores": {
+        "anguloBandeja": -45,
+        "aquecedor": false,
+        "valvula": false,
+        "ventoinha": false,
+        "viragem": false
+      },
+      "ciclos": {
+        "ativo": {
+          "data_inicio": "2026-11-27T02:11:07.194Z",
+          "especie": "galinha",
+          "fase": "incubacao",
+          "faseAtual": "incubacao",
+          "id": "2c4a6253-c667-45d3-a7ad-5bb4aab4282c",
+          "modoAutomatico": true,
+          "quantidade_ovos": 15,
+          "setpointsAtuais": {
+            "temperaturaAlvo": 37.7,
+            "umidadeAlvo": 58,
+            "viragemAtiva": true
+          },
+          "viragemAtiva": true
+        }
+      },
+      "config": {
+        "fase_atual": "incubacao",
+        "temp_alvo": 37.7,
+        "temp_max": 37.8,
+        "temp_min": 37.5,
+        "umid_alvo": 58,
+        "umid_max": 60,
+        "umid_min": 55,
+        "viragemAtiva": true,
+        "viragem_automatica": true
+      },
+      "reservatorio": {
+        "nivel": 94
+      },
+      "sensores": {
+        "temperatura": 37.5,
+        "umidade": 60
+      },
+      "status": {
+        "conectado": true,
+        "ultimaAtualizacao": 1795821725165
+      }
+    },
+    "CHOC-002": {
+      "sensores": {
+        "temperatura": 40,
+        "umidade": 60
+      },
+      "status": {
+        "conectado": true
+      }
+    },
+    "ID_DA_CHOCADEIRA": {
+      "ativa": true,
+      "ciclos": {
+        "ativo": {
+          "data_inicio": "2026-11-10T20:43:43.183Z",
+          "especie": "galinha",
+          "fase": "incubacao",
+          "faseAtual": "incubacao",
+          "id": "f9de2583-e80b-4b7b-b929-3f96c7e13d43",
+          "modoAutomatico": true,
+          "quantidade_ovos": 19,
+          "setpointsAtuais": {
+            "temperaturaAlvo": 37.7,
+            "umidadeAlvo": 58,
+            "viragemAtiva": true
+          },
+          "viragemAtiva": true
+        }
+      },
+      "config": {
+        "fase_atual": "incubacao",
+        "temp_alvo": 37.7,
+        "temp_max": 37.8,
+        "temp_min": 37.5,
+        "umid_alvo": 58,
+        "umid_max": 60,
+        "umid_min": 55,
+        "viragemAtiva": true,
+        "viragem_automatica": true
+      },
+      "modelo": "primeira chocadeira",
+      "nome": "Minha Chocadeira Principal",
+      "outros_detalhes": "Detalhes adicionais aqui",
+      "sensores": {
+        "temperatura": 37.7,
+        "umidade": 60
+      },
+      "status": {
+        "conectado": true
+      }
+    }
+  }
+}

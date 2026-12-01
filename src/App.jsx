@@ -2,81 +2,89 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { get, ref } from 'firebase/database';
+import { onIdTokenChanged } from '@firebase/auth';
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import History from './pages/History';
 import Config from './pages/Config';
 import Simulador from './pages/Simulador';
 import LoginChocadeira from './pages/LoginChocadeira';
-import { db } from './services/firebase';
+import ActivateChocadeira from './pages/ActivateChocadeira';
+import { auth } from './services/firebase';
+import { encerrarSessao, obterChocadeiraDaSessao } from './services/authService';
 import {
-  CHOCADEIRA_STORAGE_KEY,
-  caminhoChocadeira,
   normalizarChocadeiraId,
-  obterChocadeiraIdSalva,
   validarChocadeiraId,
 } from './services/ChocadeiraService';
+
+const LEGACY_CHOCADEIRA_ID_KEY = 'eclochick_chocadeira_id';
+
+function getInitialQrState() {
+  const idNaUrl = new URLSearchParams(window.location.search).get('id');
+  if (idNaUrl === null) return { id: '', error: '' };
+  const id = normalizarChocadeiraId(idNaUrl);
+  return validarChocadeiraId(id)
+    ? { id, error: '' }
+    : { id: '', error: 'QR Code inválido. Informe um ID válido e autentique com o PIN.' };
+}
 
 function App() {
   const [chocadeiraId, setChocadeiraId] = useState(null);
   const [verificandoAcesso, setVerificandoAcesso] = useState(true);
-  const [erroQrCode, setErroQrCode] = useState('');
+  const [qrState] = useState(getInitialQrState);
+  const [erroQrCode, setErroQrCode] = useState(qrState.error);
 
   useEffect(() => {
     let cancelado = false;
+    localStorage.removeItem(LEGACY_CHOCADEIRA_ID_KEY);
 
-    const verificarAcesso = async () => {
-      const idNaUrl = new URLSearchParams(window.location.search).get('id');
-      if (idNaUrl === null) {
-        setChocadeiraId(obterChocadeiraIdSalva());
-        setVerificandoAcesso(false);
-        return;
-      }
+    if (new URLSearchParams(window.location.search).has('id')) {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+    }
 
-      const id = normalizarChocadeiraId(idNaUrl);
-      if (!validarChocadeiraId(id)) {
-        setErroQrCode('QR Code inválido: chocadeira não encontrada.');
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      if (cancelado) return;
+      if (!user) {
+        setChocadeiraId(null);
         setVerificandoAcesso(false);
         return;
       }
 
       try {
-        const snapshot = await get(ref(db, caminhoChocadeira(id)));
+        const idAutenticado = await obterChocadeiraDaSessao(user);
         if (cancelado) return;
-
-        if (!snapshot.exists()) {
-          setErroQrCode('QR Code inválido: chocadeira não encontrada.');
-          return;
+        if (!idAutenticado) {
+          await encerrarSessao();
+          setChocadeiraId(null);
+          setErroQrCode('Sessão inválida. Informe o ID e o PIN novamente.');
+        } else {
+          setChocadeiraId(idAutenticado);
+          setErroQrCode('');
         }
-
-        localStorage.setItem(CHOCADEIRA_STORAGE_KEY, id);
-        window.history.replaceState({}, '', '/');
-        setChocadeiraId(id);
       } catch (error) {
-        console.error('Erro ao validar ID recebido pelo QR Code:', error);
+        console.error('Erro ao verificar sessão autenticada:', error);
         if (!cancelado) {
-          setErroQrCode('Não foi possível validar o QR Code. Confira sua conexão e tente novamente.');
+          setChocadeiraId(null);
+          setErroQrCode('Não foi possível verificar a sessão. Tente novamente.');
         }
       } finally {
         if (!cancelado) setVerificandoAcesso(false);
       }
-    };
+    });
 
-    void verificarAcesso();
     return () => {
       cancelado = true;
+      unsubscribe();
     };
   }, []);
 
   const conectarChocadeira = (id) => {
-    if (window.location.search) window.history.replaceState({}, '', '/');
     setErroQrCode('');
     setChocadeiraId(id);
   };
 
-  const trocarChocadeira = () => {
-    localStorage.removeItem(CHOCADEIRA_STORAGE_KEY);
+  const trocarChocadeira = async () => {
+    await encerrarSessao();
     setErroQrCode('');
     setChocadeiraId(null);
   };
@@ -109,14 +117,20 @@ function App() {
       />
 
       <Routes>
+        <Route path="/activate" element={<ActivateChocadeira />} />
         <Route path="/" element={verificandoAcesso
           ? telaCarregamento
           : chocadeiraId
             ? <Layout chocadeiraId={chocadeiraId} onTrocarChocadeira={trocarChocadeira} />
-            : <LoginChocadeira onConnected={conectarChocadeira} initialError={erroQrCode} />
+            : <LoginChocadeira
+              key={erroQrCode}
+              onConnected={conectarChocadeira}
+              initialError={erroQrCode}
+              initialId={qrState.id}
+            />
         }>
           <Route index element={<Home chocadeiraId={chocadeiraId} />} />
-          <Route path="history" element={<History />} />
+          <Route path="history" element={<History chocadeiraId={chocadeiraId} />} />
           <Route path="config" element={<Config />} />
         </Route>
         <Route path="/admin-simulador" element={<Simulador />} />

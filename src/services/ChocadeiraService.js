@@ -16,7 +16,8 @@ export function extrairChocadeiraIdDoQr(value) {
 }
 
 export function validarChocadeiraId(value) {
-  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(normalizarChocadeiraId(value));
+  const id = normalizarChocadeiraId(value);
+  return id.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
 }
 
 export function obterChocadeiraIdSalva() {

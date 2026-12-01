@@ -1,11 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Moon, QrCode, Sun } from 'lucide-react';
-import { get, ref } from 'firebase/database';
 import toast from 'react-hot-toast';
-import { db } from '../services/firebase';
+import { autenticarChocadeira } from '../services/authService';
 import {
-  CHOCADEIRA_STORAGE_KEY,
-  caminhoChocadeira,
   extrairChocadeiraIdDoQr,
   normalizarChocadeiraId,
   validarChocadeiraId,
@@ -21,8 +18,9 @@ function getInitialTheme() {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export default function LoginChocadeira({ onConnected, initialError = '' }) {
-  const [chocadeiraId, setChocadeiraId] = useState('');
+export default function LoginChocadeira({ onConnected, initialError = '', initialId = '' }) {
+  const [chocadeiraId, setChocadeiraId] = useState(initialId);
+  const [pin, setPin] = useState('');
   const [theme, setTheme] = useState(getInitialTheme);
   const [isVerificando, setIsVerificando] = useState(false);
   const [erro, setErro] = useState(initialError);
@@ -37,8 +35,8 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
-  const conectar = async (value) => {
-    const id = normalizarChocadeiraId(value);
+  const conectar = async () => {
+    const id = normalizarChocadeiraId(chocadeiraId);
     setChocadeiraId(id);
     setErro('');
 
@@ -47,20 +45,20 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
       return;
     }
 
+    if (!/^\d{8,12}$/.test(pin)) {
+      setErro('Informe um PIN numérico de 8 a 12 dígitos.');
+      return;
+    }
+
     setIsVerificando(true);
     try {
-      const snapshot = await get(ref(db, caminhoChocadeira(id)));
-      if (!snapshot.exists()) {
-        setErro('Chocadeira não encontrada. Verifique o ID cadastrado no banco.');
-        return;
-      }
-
-      localStorage.setItem(CHOCADEIRA_STORAGE_KEY, id);
+      await autenticarChocadeira(id, pin);
+      setPin('');
       onConnected(id);
     } catch (error) {
-      console.error('Erro ao verificar chocadeira:', error);
-      setErro('Não foi possível verificar a chocadeira. Confira sua conexão e tente novamente.');
-      toast.error('Falha ao conectar à chocadeira.');
+      console.error('Erro ao autenticar chocadeira:', error);
+      setErro(error.message || 'Não foi possível autenticar. Verifique sua conexão e tente novamente.');
+      toast.error(error.message || 'Falha ao autenticar.');
     } finally {
       setIsVerificando(false);
     }
@@ -73,7 +71,8 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
       setErro('QR Code inválido. Use o código QR da chocadeira ou digite o ID.');
       return;
     }
-    void conectar(id);
+    setChocadeiraId(id);
+    setPin('');
   };
 
   return (
@@ -96,13 +95,13 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
           </div>
           <p className="text-sm font-bold tracking-[0.2em] text-eclo-primary mb-2">ECLOCHICK</p>
           <h1 className="text-2xl sm:text-3xl font-bold">Conectar à Chocadeira</h1>
-          <p className="mt-2 text-sm text-eclo-graphite">Informe o ID do equipamento para acessar o painel.</p>
+          <p className="mt-2 text-sm text-eclo-graphite">Informe o ID do equipamento e o PIN de acesso.</p>
         </div>
 
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void conectar(chocadeiraId);
+            void conectar();
           }}
           className="flex flex-col gap-4"
         >
@@ -125,6 +124,27 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
             className="w-full p-4 border border-eclo-border rounded-xl bg-eclo-bg text-eclo-graphite-dark text-lg font-semibold tracking-wide focus:outline-none focus:ring-2 focus:ring-eclo-primary"
           />
 
+          <label htmlFor="chocadeira-pin" className="text-sm font-semibold text-eclo-graphite-dark">
+            PIN numérico
+          </label>
+          <input
+            id="chocadeira-pin"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={12}
+            value={pin}
+            onChange={(event) => {
+              setPin(event.target.value.replace(/\D/g, '').slice(0, 12));
+              setErro('');
+            }}
+            placeholder="PIN de 8 a 12 dígitos"
+            autoComplete="one-time-code"
+            aria-invalid={Boolean(erro)}
+            aria-describedby={erro ? 'chocadeira-error' : undefined}
+            className="w-full p-4 border border-eclo-border rounded-xl bg-eclo-bg text-eclo-graphite-dark text-lg font-semibold tracking-wide focus:outline-none focus:ring-2 focus:ring-eclo-primary"
+          />
+
           {erro && <p id="chocadeira-error" role="alert" className="text-sm text-eclo-danger">{erro}</p>}
 
           <button
@@ -132,7 +152,7 @@ export default function LoginChocadeira({ onConnected, initialError = '' }) {
             disabled={isVerificando}
             className="w-full mt-1 py-4 rounded-xl bg-eclo-primary text-eclo-graphite-dark font-bold flex items-center justify-center gap-2 hover:bg-eclo-primary-hover transition-colors disabled:opacity-60"
           >
-            {isVerificando ? 'Verificando...' : 'Entrar'}
+            {isVerificando ? 'Autenticando...' : 'Entrar'}
             {!isVerificando && <ArrowRight size={19} />}
           </button>
           <button
