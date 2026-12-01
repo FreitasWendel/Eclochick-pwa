@@ -1,5 +1,5 @@
 // src/services/CicloService.js
-import { ref, set, update, get, remove, onValue } from 'firebase/database';
+import { ref, set, update, get, remove, onValue } from '@firebase/database';
 import { db } from './firebase';
 import { FasesCiclo, CicloAtivo } from '../models/CicloModel';
 import { NotificationService } from './NotificationService';

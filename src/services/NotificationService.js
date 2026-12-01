@@ -1,5 +1,17 @@
 // src/services/NotificationService.js
 
+const PREFERENCE_KEY = 'eclochick_notificacoes_ativas';
+
+function preferenciaAtiva() {
+  return localStorage.getItem(PREFERENCE_KEY) === 'true'
+    && typeof Notification !== 'undefined'
+    && Notification.permission === 'granted';
+}
+
+function salvarPreferencia(ativa) {
+  localStorage.setItem(PREFERENCE_KEY, String(ativa));
+}
+
 async function enviarViaServiceWorker(titulo, options) {
   if (!('serviceWorker' in navigator)) return false;
   try {
@@ -15,8 +27,18 @@ async function enviarViaServiceWorker(titulo, options) {
 }
 
 export const NotificationService = {
+  preferenciaAtiva,
+
+  ativar: async () => {
+    const permitida = await NotificationService.solicitarPermissao();
+    salvarPreferencia(permitida);
+    return permitida;
+  },
+
+  desativar: () => salvarPreferencia(false),
+
   solicitarPermissao: async () => {
-    if (!("Notification" in window)) {
+    if (typeof Notification === 'undefined') {
       console.log("Este navegador não suporta notificações.");
       return false;
     }
@@ -35,7 +57,8 @@ export const NotificationService = {
   },
 
   enviar: async (titulo, mensagem, opcoes = {}) => {
-    if (!("Notification" in window) || Notification.permission !== "granted") {
+    if (!preferenciaAtiva()) return false;
+    if (typeof Notification === 'undefined' || Notification.permission !== "granted") {
       console.warn("Permissão de notificação não concedida.");
       return false;
     }

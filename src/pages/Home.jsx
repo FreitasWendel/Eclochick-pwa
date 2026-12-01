@@ -1,6 +1,6 @@
 // src/pages/Home.jsx
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { ref, onValue } from 'firebase/database';
+import { ref, onValue } from '@firebase/database';
 import { db } from '../services/firebase';
 import { caminhoChocadeira } from '../services/ChocadeiraService';
 import { CicloService } from '../services/CicloService';
@@ -51,7 +51,6 @@ export default function Home({ chocadeiraId }) {
   }, [chocadeiraId]);
 
   useEffect(() => {
-    NotificationService.solicitarPermissao();
     const inicial = setTimeout(() => { void carregarCiclo(); }, 0);
     const intervalo = setInterval(() => { void carregarCiclo({ silencioso: true }); }, 60_000);
 

@@ -1,6 +1,6 @@
 // src/App.jsx
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { onIdTokenChanged } from '@firebase/auth';
 import Layout from './components/Layout';
@@ -17,6 +17,9 @@ import {
   validarChocadeiraId,
 } from './services/ChocadeiraService';
 
+const simuladorDisponivel = import.meta.env.DEV
+  && import.meta.env.VITE_SIMULATOR_ENABLED === 'true'
+  && Boolean(import.meta.env.VITE_FIREBASE_DATABASE_EMULATOR_HOST);
 const LEGACY_CHOCADEIRA_ID_KEY = 'eclochick_chocadeira_id';
 
 function getInitialQrState() {
@@ -121,7 +124,11 @@ function App() {
         <Route path="/" element={verificandoAcesso
           ? telaCarregamento
           : chocadeiraId
-            ? <Layout chocadeiraId={chocadeiraId} onTrocarChocadeira={trocarChocadeira} />
+            ? <Layout
+              chocadeiraId={chocadeiraId}
+              onTrocarChocadeira={trocarChocadeira}
+              simuladorDisponivel={simuladorDisponivel}
+            />
             : <LoginChocadeira
               key={erroQrCode}
               onConnected={conectarChocadeira}
@@ -131,9 +138,17 @@ function App() {
         }>
           <Route index element={<Home chocadeiraId={chocadeiraId} />} />
           <Route path="history" element={<History chocadeiraId={chocadeiraId} />} />
-          <Route path="config" element={<Config />} />
+          <Route
+            path="config"
+            element={<Config chocadeiraId={chocadeiraId} onTrocarChocadeira={trocarChocadeira} />}
+          />
         </Route>
-        <Route path="/admin-simulador" element={<Simulador />} />
+        {simuladorDisponivel && (
+          <Route
+            path="/admin-simulador"
+            element={chocadeiraId ? <Simulador chocadeiraId={chocadeiraId} /> : <Navigate to="/" replace />}
+          />
+        )}
       </Routes>
     </BrowserRouter>
   );

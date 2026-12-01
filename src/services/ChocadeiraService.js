@@ -1,6 +1,3 @@
-export const CHOCADEIRA_STORAGE_KEY = 'eclochick_chocadeira_id';
-export const CHOCADEIRA_DEMONSTRACAO_ID = 'CHOC-001';
-
 export function normalizarChocadeiraId(value) {
   return String(value ?? '').trim();
 }
@@ -20,13 +17,7 @@ export function validarChocadeiraId(value) {
   return id.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
 }
 
-export function obterChocadeiraIdSalva() {
-  if (typeof localStorage === 'undefined') return null;
-  const savedId = normalizarChocadeiraId(localStorage.getItem(CHOCADEIRA_STORAGE_KEY));
-  return validarChocadeiraId(savedId) ? savedId : null;
-}
-
-export function exigirChocadeiraId(value = obterChocadeiraIdSalva()) {
+export function exigirChocadeiraId(value) {
   const chocadeiraId = normalizarChocadeiraId(value);
   if (!validarChocadeiraId(chocadeiraId)) {
     throw new Error('ID da chocadeira inválido ou não informado.');

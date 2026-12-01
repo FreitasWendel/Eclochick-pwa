@@ -1,0 +1,42 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "ACCESS_CREDENTIALS": {
+      ".read": false,
+      ".write": false
+    },
+    "AUTH_LOGIN_LIMITS": {
+      ".read": false,
+      ".write": false
+    },
+    "CHOCADEIRAS": {
+      "$chocadeiraId": {
+        "sensores": {
+          ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+        },
+        "status": {
+          ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+        },
+        "config": {
+          ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+        },
+        "ciclos": {
+          "ativo": {
+            ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+          }
+        },
+        "historico": {
+          ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true",
+          "$cicloId": {
+            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true"
+          }
+        }
+      }
+    }
+  }
+}

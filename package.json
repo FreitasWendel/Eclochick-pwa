@@ -8,29 +8,38 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "emulator:database": "firebase emulators:start --config firebase.emulator.json --only auth,database --project demo-eclochick-security-pwa",
+    "emulator:seed": "node scripts/seed-emulator.js",
+    "emulator:auth-api": "node scripts/emulator-auth-server.js",
+    "emulator:phone": "node scripts/emulator-phone-proxy.js",
+    "emulator:phone-cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-emulator-phone-certificate.ps1",
+    "emulator:activation": "firebase emulators:start --config firebase.activation.emulator.json --only auth,database --project demo-eclochick-activation",
+    "emulator:activation:api": "node scripts/emulator-activation-api.js",
+    "emulator:activation:pwa": "node scripts/emulator-activation-pwa.js",
+    "emulator:activation:seed": "node scripts/seed-activation-emulator.js",
+    "emulator:activation:provision": "node scripts/provision-activation-emulator.js",
+    "provision:activation": "node scripts/provision-activation.js",
     "test": "vitest run --exclude tests/database.rules.test.js --exclude tests/activation.emulator.test.js",
     "test:rules": "firebase emulators:exec --only database --project demo-eclochick-rules \"vitest run tests/database.rules.test.js\"",
     "test:activation": "firebase emulators:exec --config firebase.activation.emulator.json --only auth,database --project demo-eclochick-activation \"vitest run tests/activation.emulator.test.js\"",
-    "provision:activation": "node scripts/provision-activation.js",
-    "emulator:activation": "firebase emulators:start --config firebase.activation.emulator.json --only auth,database --project demo-eclochick-activation",
-    "emulator:activation:provision": "node scripts/provision-activation-emulator.js"
+    "provision:chocadeira": "node scripts/provision-chocadeira.js"
   },
   "dependencies": {
+    "@firebase/app": "^0.16.7",
+    "@firebase/auth": "^1.13.11",
+    "@firebase/database": "^1.1.6",
     "@zxing/browser": "^0.2.1",
-    "firebase": "^13.0.0",
+    "@zxing/library": "^0.23.0",
+    "firebase-admin": "^14.5.1",
     "lucide-react": "^1.59.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-hot-toast": "^2.6.1",
-    "react-router-dom": "^7.18.4",
-    "@firebase/app": "0.16.3",
-    "@firebase/auth": "1.13.7",
-    "@firebase/database": "1.1.5",
-    "@zxing/library": "0.23.0",
-    "firebase-admin": "14.5.1"
+    "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.2.18",
@@ -39,12 +48,11 @@
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
+    "firebase": "^13.4.0",
     "globals": "^17.12.0",
     "postcss": "^8.5.30",
     "vite": "^8.3.0",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.0",
-    "@firebase/rules-unit-testing": "6.0.0",
-    "firebase-tools": "15.37.0"
+    "vitest": "^5.1.0"
   }
 }

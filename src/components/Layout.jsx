@@ -1,9 +1,10 @@
 // src/components/Layout.jsx
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Home, Activity, Settings, Volume2, VolumeX, Moon, Sun, QrCode } from 'lucide-react';
+import { BellOff, BellRing, Home, Activity, Settings, Volume2, VolumeX, Moon, Sun, QrCode } from 'lucide-react';
 import { SoundAlertService } from '../services/SoundAlertService';
 import { NotificationService } from '../services/NotificationService';
+import toast from 'react-hot-toast';
 
 const THEME_KEY = 'eclochick_theme';
 const QRCodeChocadeiraModal = lazy(() => import('./QRCodeChocadeiraModal'));
@@ -27,10 +28,11 @@ function applyTheme(theme) {
   }
 }
 
-export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
+export default function Layout({ chocadeiraId, simuladorDisponivel }) {
   const location = useLocation();
   const [somAtivo, setSomAtivo] = useState(!SoundAlertService.isMuted());
   const [theme, setTheme] = useState(getInitialTheme);
+  const [notificacoesAtivas, setNotificacoesAtivas] = useState(() => NotificationService.preferenciaAtiva());
   const [qrCodeAberto, setQrCodeAberto] = useState(false);
 
   useEffect(() => {
@@ -50,12 +52,33 @@ export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
 
   const alternarSom = async () => {
     await SoundAlertService.unlockAudio();
-    await NotificationService.solicitarPermissao();
     const muted = SoundAlertService.toggleMute();
     const ativo = !muted;
     setSomAtivo(ativo);
     if (ativo) {
       await SoundAlertService.playTest();
+    }
+  };
+
+  const alternarNotificacoes = async () => {
+    if (notificacoesAtivas) {
+      NotificationService.desativar();
+      setNotificacoesAtivas(false);
+      toast('Notificações desativadas');
+      return;
+    }
+
+    try {
+      const ativadas = await NotificationService.ativar();
+      setNotificacoesAtivas(ativadas);
+      if (ativadas) {
+        toast.success('Notificações ativadas');
+      } else {
+        toast.error('Permita notificações no navegador para ativá-las.');
+      }
+    } catch (error) {
+      console.error('Erro ao ativar notificações:', error);
+      toast.error('Não foi possível ativar as notificações.');
     }
   };
 
@@ -68,7 +91,7 @@ export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
             <button
               type="button"
               onClick={alternarTema}
-              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors cursor-pointer touch-manipulation"
               aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
               title={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
             >
@@ -77,13 +100,21 @@ export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
             <button
               type="button"
               onClick={alternarSom}
-              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors"
+              className="p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors cursor-pointer touch-manipulation"
               aria-label={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
               title={somAtivo ? 'Silenciar alarme sonoro' : 'Ativar alarme sonoro'}
             >
               {somAtivo ? <Volume2 size={21} /> : <VolumeX size={21} />}
             </button>
-            {location.pathname === '/' && <Bell size={21} className="text-eclo-graphite-dark" />}
+            <button
+              type="button"
+              onClick={() => { void alternarNotificacoes(); }}
+              className={`p-2 rounded-full hover:bg-eclo-graphite-dark/10 transition-colors cursor-pointer touch-manipulation ${notificacoesAtivas ? 'text-eclo-graphite-dark' : 'text-eclo-graphite/50 opacity-60'}`}
+              aria-label={notificacoesAtivas ? 'Desativar notificações' : 'Ativar notificações'}
+              title={notificacoesAtivas ? 'Desativar notificações' : 'Ativar notificações'}
+            >
+              {notificacoesAtivas ? <BellRing size={21} /> : <BellOff size={21} />}
+            </button>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -97,19 +128,14 @@ export default function Layout({ chocadeiraId, onTrocarChocadeira }) {
               <QrCode size={14} />
               QR Code da Chocadeira
             </button>
-            <Link
-              to={`/admin-simulador?id=${encodeURIComponent(chocadeiraId)}`}
-              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
-            >
-              Simulador
-            </Link>
-            <button
-              type="button"
-              onClick={onTrocarChocadeira}
-              className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
-            >
-              Trocar
-            </button>
+            {simuladorDisponivel && (
+              <Link
+                to={`/admin-simulador?id=${encodeURIComponent(chocadeiraId)}`}
+                className="px-3 py-1 rounded-full border border-eclo-graphite-dark/30 font-semibold hover:bg-eclo-graphite-dark/10 transition-colors"
+              >
+                Simulador
+              </Link>
+            )}
           </div>
         </div>
       </header>
