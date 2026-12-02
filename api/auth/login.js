@@ -1,54 +1,7 @@
-import { createHash } from 'node:crypto';
 import { getAdminAuth, getAdminDatabase } from '../_lib/firebaseAdmin.js';
 import { obterBodyJson, obterIp, responderCors } from '../_lib/http.js';
 import { autenticarPorPin, LoginError } from '../_lib/login.js';
-
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_ATTEMPTS = 5;
-
-function chaveRateLimit(tipo, valor) {
-  return createHash('sha256').update(`${tipo}:${valor}`).digest('hex');
-}
-
-function criarLimitador(database) {
-  async function atualizar(chave, limpar = false) {
-    const ref = database.ref(`AUTH_LOGIN_LIMITS/${chave}`);
-    if (limpar) {
-      await ref.remove();
-      return true;
-    }
-
-    const agora = Date.now();
-    const resultado = await ref.transaction((atual) => {
-      if (atual?.blockedUntil > agora) return;
-      if (!atual || agora - atual.windowStartedAt >= WINDOW_MS) {
-        return { windowStartedAt: agora, attempts: 1 };
-      }
-      if (atual.attempts >= MAX_ATTEMPTS) {
-        return { ...atual, blockedUntil: agora + WINDOW_MS };
-      }
-      return { ...atual, attempts: atual.attempts + 1 };
-    }, undefined, false);
-
-    const valor = resultado.snapshot?.val();
-    return resultado.committed && (!valor?.blockedUntil || valor.blockedUntil <= agora);
-  }
-
-  return {
-    async consume(id, ip, equipamentoExiste) {
-      const byIp = await atualizar(chaveRateLimit('ip', ip || 'unknown'));
-      if (!byIp) return false;
-      if (!equipamentoExiste) return true;
-      return atualizar(chaveRateLimit('id', id));
-    },
-    async limpar(id, ip, equipamentoExiste) {
-      await Promise.all([
-        equipamentoExiste ? atualizar(chaveRateLimit('id', id), true) : Promise.resolve(),
-        atualizar(chaveRateLimit('ip', ip || 'unknown'), true),
-      ]);
-    },
-  };
-}
+import { criarLimitadorLogin } from '../_lib/loginLimiter.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -69,7 +22,7 @@ export default async function handler(req, res) {
   try {
     const database = getAdminDatabase();
     const customToken = await autenticarPorPin({
-      limiter: criarLimitador(database),
+      limiter: criarLimitadorLogin(database),
       async obterEquipamento(id) {
         const snapshot = await database.ref(`CHOCADEIRAS/${id}`).get();
         return snapshot.val();

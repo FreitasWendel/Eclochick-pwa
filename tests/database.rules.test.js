@@ -8,7 +8,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { get, ref, set, update } from 'firebase/database';
+import { get, ref, remove, set, update } from 'firebase/database';
 import { criarHashPin } from '../api/_lib/pin.js';
 
 const [emulatorHost, emulatorPort] = (
@@ -153,7 +153,11 @@ describe('Realtime Database web access rules with the supplied test records', ()
 
     await assertSucceeds(
       set(ref(database, 'CHOCADEIRAS/CHOC-001/historico/test-cycle'), {
+        dataInicio: '2026-01-01T00:00:00.000Z',
+        dataFim: '2026-01-22T00:00:00.000Z',
+        status: 'Concluído',
         ovosIniciais: 12,
+        taxaEclosao: '75.0%',
       })
     );
 
@@ -166,6 +170,62 @@ describe('Realtime Database web access rules with the supplied test records', ()
         fase: 'eclosao',
       })
     );
+  });
+
+  it('rejects owner writes with invalid shapes or unsafe setpoints', async () => {
+    const database = bancoAutenticado('CHOC-001');
+    const base = 'CHOCADEIRAS/CHOC-001';
+
+    await assertFails(update(ref(database, `${base}/config`), { temp_alvo: 45 }));
+    await assertFails(update(ref(database, `${base}/config`), { temp_max: '37.5' }));
+    await assertFails(update(ref(database, `${base}/config`), { campo_desconhecido: 1 }));
+    await assertFails(update(ref(database, `${base}/config`), { fase_atual: 'qualquer' }));
+
+    await assertFails(update(ref(database, `${base}/ciclos/ativo`), { especie: 'dinossauro' }));
+    await assertFails(update(ref(database, `${base}/ciclos/ativo`), { data_inicio: 'ontem' }));
+    await assertFails(update(ref(database, `${base}/ciclos/ativo`), { lixo: { a: 1 } }));
+    await assertFails(set(ref(database, `${base}/ciclos/ativo`), { especie: 'galinha' }));
+
+    await assertFails(set(ref(database, `${base}/historico/sem-campos`), { ovosIniciais: 1 }));
+    await assertFails(set(ref(database, `${base}/historico/aninhado`), {
+      dataInicio: '2026-01-01T00:00:00.000Z',
+      dataFim: '2026-01-22T00:00:00.000Z',
+      status: 'Concluído',
+      blob: { grande: 'x' },
+    }));
+    await assertFails(set(ref(database, `${base}/historico/texto-longo`), {
+      dataInicio: '2026-01-01T00:00:00.000Z',
+      dataFim: '2026-01-22T00:00:00.000Z',
+      status: 'x'.repeat(201),
+    }));
+  });
+
+  it('accepts the exact payloads written by the app for a full cycle', async () => {
+    const database = bancoAutenticado('CHOC-001');
+    const base = 'CHOCADEIRAS/CHOC-001';
+    const { CicloAtivo } = await import('../src/models/CicloModel.js');
+    const ciclo = JSON.parse(JSON.stringify(new CicloAtivo({ quantidadeOvos: 20, especie: 'pato', pesoInicialBandeja: 1500 })));
+
+    await assertSucceeds(set(ref(database, `${base}/ciclos/ativo`), ciclo));
+    await assertSucceeds(update(ref(database, `${base}/config`), {
+      temp_min: 37.4, temp_max: 37.6, umid_min: 60, umid_max: 65,
+      viragem_automatica: true, temp_alvo: 37.5, umid_alvo: 63, viragemAtiva: true, fase_atual: 'incubacao',
+    }));
+    await assertSucceeds(update(ref(database, `${base}/ciclos/ativo`), {
+      faseAtual: 'eclosao', fase: 'eclosao', viragemAtiva: false,
+      setpointsAtuais: { temperaturaAlvo: 37, umidadeAlvo: 75, viragemAtiva: false },
+      'notificacoes/ovoscopiaDia7': true,
+      pesoTransferenciaBandeja: 1320,
+      data_inicio: new Date().toISOString(),
+    }));
+    await assertSucceeds(set(ref(database, `${base}/historico/${ciclo.id}`), {
+      especie: 'Pato', especieId: 'pato', dataInicio: ciclo.data_inicio, dataFim: new Date().toISOString(),
+      data_inicio: '01/01/2026', data_fim: '29/01/2026', diasTotais: 28, diasConcluidos: 28,
+      ovosIniciais: 20, ovosEclodidos: 15, taxaEclosao: '75.0%', status: 'Concluído',
+      quantidade_ovos: 20, ovos_eclodidos: 15, taxa_sucesso: '75.0%', especieNome: 'Pato',
+      faseFinal: 'eclosao', pesoInicialBandeja: 1500, pesoTransferenciaBandeja: 1320,
+    }));
+    await assertSucceeds(remove(ref(database, `${base}/ciclos/ativo`)));
   });
 
   it('denies browser writes to sensor/status data and access credentials for all test IDs', async () => {

@@ -5,7 +5,9 @@
     "ACCESS_CREDENTIALS": {
       ".read": false,
       ".write": false,
-      ".indexOn": ["activationTokenHash"]
+      ".indexOn": [
+        "activationTokenHash"
+      ]
     },
     "AUTH_LOGIN_LIMITS": {
       ".read": false,
@@ -14,7 +16,9 @@
     "AUTH_ACTIVATION_LIMITS": {
       ".read": false,
       ".write": false,
-      ".indexOn": ["windowStartedAt"]
+      ".indexOn": [
+        "windowStartedAt"
+      ]
     },
     "CHOCADEIRAS": {
       "$chocadeiraId": {
@@ -28,18 +32,114 @@
         },
         "config": {
           ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
-          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))"
+          ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
+          "temp_min": {
+            ".validate": "newData.isNumber() && newData.val() >= 36.5 && newData.val() <= 37.8"
+          },
+          "temp_max": {
+            ".validate": "newData.isNumber() && newData.val() >= 36.5 && newData.val() <= 37.8"
+          },
+          "temp_alvo": {
+            ".validate": "newData.isNumber() && newData.val() >= 36.5 && newData.val() <= 37.8"
+          },
+          "umid_min": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "umid_max": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "umid_alvo": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "viragemAtiva": {
+            ".validate": "newData.isBoolean()"
+          },
+          "viragem_automatica": {
+            ".validate": "newData.isBoolean()"
+          },
+          "fase_atual": {
+            ".validate": "newData.isString() && (newData.val() === 'incubacao' || newData.val() === 'eclosao' || newData.val() === 'finalizado')"
+          },
+          "$other": {
+            ".validate": false
+          }
         },
         "ciclos": {
           "ativo": {
             ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
-            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))"
+            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
+            ".validate": "newData.hasChildren(['id', 'data_inicio', 'especie', 'quantidade_ovos'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+            },
+            "data_inicio": {
+              ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$/)"
+            },
+            "especie": {
+              ".validate": "newData.isString() && (newData.val() === 'galinha' || newData.val() === 'codorna' || newData.val() === 'peru' || newData.val() === 'pato' || newData.val() === 'angola')"
+            },
+            "fase": {
+              ".validate": "newData.isString() && (newData.val() === 'incubacao' || newData.val() === 'eclosao' || newData.val() === 'finalizado')"
+            },
+            "faseAtual": {
+              ".validate": "newData.isString() && (newData.val() === 'incubacao' || newData.val() === 'eclosao' || newData.val() === 'finalizado')"
+            },
+            "quantidade_ovos": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000"
+            },
+            "ovos_eclodidos": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
+            },
+            "pesoInicialBandeja": {
+              ".validate": "newData.isNumber() && newData.val() >= 0.001 && newData.val() <= 1000000"
+            },
+            "pesoTransferenciaBandeja": {
+              ".validate": "newData.isNumber() && newData.val() >= 0.001 && newData.val() <= 1000000"
+            },
+            "mediaTemperatura": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60"
+            },
+            "mediaUmidade": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            },
+            "viragemAtiva": {
+              ".validate": "newData.isBoolean()"
+            },
+            "modoAutomatico": {
+              ".validate": "newData.isBoolean()"
+            },
+            "setpointsAtuais": {
+              "temperaturaAlvo": {
+                ".validate": "newData.isNumber() && newData.val() >= 36.5 && newData.val() <= 37.8"
+              },
+              "umidadeAlvo": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+              },
+              "viragemAtiva": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "notificacoes": {
+              "$flag": {
+                ".validate": "$flag.length <= 64 && newData.isBoolean()"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "historico": {
           ".read": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
           "$cicloId": {
-            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))"
+            ".write": "auth != null && auth.uid === $chocadeiraId && auth.token.chocadeiraId === $chocadeiraId && root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('active').val() === true && (auth.token.credentialVersion === root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').val() || (!root.child('ACCESS_CREDENTIALS').child($chocadeiraId).child('credentialVersion').exists() && auth.token.credentialVersion === 0))",
+            ".validate": "$cicloId.matches(/^[A-Za-z0-9_-]{1,64}$/) && newData.hasChildren(['dataInicio', 'dataFim', 'status'])",
+            "$campo": {
+              ".validate": "$campo.length <= 64 && (newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 200))"
+            }
           }
         }
       }
