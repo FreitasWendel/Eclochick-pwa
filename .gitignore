@@ -33,3 +33,5 @@ ALTERACOES_AUTOMACAO_INCUBACAO.md
 *.njsproj
 *.sln
 *.sw?
+.vercel
+.env*
